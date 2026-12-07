@@ -103,7 +103,7 @@ const EXTRACT = `(() => {
   let dot = false;
   const walk = (el) => {
     if (el.tagName === 'text' || el.tagName === 'TEXT') {
-      const t = norm(el.textContent); if (!t) return;
+      const t = norm(el.textContent); if (!t || !shown(el)) return;
       if (el.classList.contains('pt')) { dot = true; return; }
       lines.push((el.classList.contains('footnote') ? '_footnote:_ ' : dot ? '· ' : '') + t); dot = false; return;
     }

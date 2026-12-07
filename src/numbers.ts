@@ -40,3 +40,50 @@ export const OMNI_PARAMS_B = { thinker: 30.5, talker: 3.3, audio: 0.65, vision: 
 export const OMNI_LAYERS = 48;
 export const OMNI_KV_HEADS = 4;
 export const OMNI_KB_PER_TOKEN = (OMNI_LAYERS * OMNI_KV_HEADS * HEAD_DIM * 2 * BYTES) / 1024;
+
+// the streaming cascade (chapters 22–23), as SGLang-Omni's qwen3-asr-qwen3-tts-vivian profile runs it
+export const VAD_SILENCE_MS = 800;        // silence that ends an utterance (the vad stage's default)
+export const VAD_PREFIX_MS = 300;         // audio before the first speech frame that belongs to the utterance
+export const ASR_LOOKBACK_MS = 2000;      // audio the recognizer holds while no utterance is open
+export const OUTPUT_LEAD_MS = 1000;       // reply audio leaves at most this far ahead of real time
+export const OUTPUT_SLICE_MS = 40;        // the pieces it leaves in once paced (the pacer's MIN_SLICE_MS)
+export const SENTENCE_PAUSE_MS = 200;     // silence the profile adds before each sentence after the first
+export const MAX_SENTENCE_WORDS = 24;     // most words in one speech request
+export const CHAT_MAX_TOKENS = 512;       // the llm node's max_tokens
+export const MAX_HISTORY_CHARS = 65536;   // the dialog's bound on the history
+// the three services: model, port, GPU, and --mem-fraction-static
+export const CASCADE = {
+  asr: { model: 'Qwen3-ASR-1.7B', port: 8002, gpu: 1, mem: 0.08 },
+  chat: { model: 'Qwen3.8-27B', port: 8000, gpu: 0, mem: 0.85 },
+  tts: { model: 'Qwen3-TTS-12Hz-1.7B-Base', port: 8005, gpu: 1, mem: 0.12 },
+};
+export const ALIGNER_PORT = 8010;
+// the running example of chapters 22–23: turn 3 of a conversation; times illustrative
+export const CASCADE_QUESTION = { text: "What's the weather like?", fromMs: 5000, toMs: 6400 };
+export const CASCADE_REPLY = "It's sunny in Pittsburgh today. The high is 45 degrees. Bring a jacket tonight.";
+export const CASCADE_REPLY_SENTENCE_END_MS = [1800, 3400, 5200];   // where each sentence's sound ends, from the reply's first sound
+export const CASCADE_TURN = 3;
+// SGLang-Omni's median from the end of speech to a reply's first sound, Qwen3.8-27B with the synthesizer reading its text, two H200s (full_duplex_guide.md)
+export const CASCADE_FIRST_SOUND_MS = 1290;
+export const CASCADE_REPLY_AT_MS = CASCADE_QUESTION.toMs + Math.round(CASCADE_FIRST_SOUND_MS / 100) * 100;   // the reply's first sound plays, on chapter 22's clock
+// the rest of that turn on the same clock (Ch. 22 Step 8, picked up by chapter 23); illustrative
+export const CASCADE_TEXT_AT_MS = CASCADE_QUESTION.toMs + VAD_SILENCE_MS + 100;   // asr's text reaches dialog
+export const CASCADE_SENTENCE1_AT_MS = CASCADE_TEXT_AT_MS + 200;                 // llm has written sentence 1
+export const CASCADE_WRITTEN_AT_MS = CASCADE_TEXT_AT_MS + 400;                   // and the whole reply
+export const CASCADE_MAKE_SPEED = 3;                                              // tts makes sound this many times faster than it plays
+const CASCADE_SOUND_START_MS = [0, ...CASCADE_REPLY_SENTENCE_END_MS.slice(0, -1)];
+// each sentence in tts, from its request to its last sound
+export const CASCADE_MADE = (() => {
+  let t = CASCADE_SENTENCE1_AT_MS;
+  return CASCADE_REPLY_SENTENCE_END_MS.map((e, k) => {
+    const from = t;
+    t = (k === 0 ? CASCADE_REPLY_AT_MS : t) + (e - CASCADE_SOUND_START_MS[k]) / CASCADE_MAKE_SPEED;
+    return { from, to: t };
+  });
+})();
+// each sentence's sound leaving the server: once made, and at most OUTPUT_LEAD_MS before it plays
+export const CASCADE_SENT = CASCADE_REPLY_SENTENCE_END_MS.map((e, k) => ({
+  from: k ? Math.max(CASCADE_MADE[k - 1].to, CASCADE_REPLY_AT_MS + CASCADE_SOUND_START_MS[k] - OUTPUT_LEAD_MS) : CASCADE_REPLY_AT_MS,
+  to: Math.max(CASCADE_MADE[k].to, CASCADE_REPLY_AT_MS + e - OUTPUT_LEAD_MS),
+}));
+export const CASCADE_INTERRUPT = { text: 'Wait, and tomorrow?', atMs: 2400, lenMs: 1400 };   // from the reply's first sound

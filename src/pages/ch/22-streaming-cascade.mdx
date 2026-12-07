@@ -1,0 +1,27 @@
+---
+layout: ../../layouts/Chapter.astro
+slug: 22-streaming-cascade
+---
+import Cascade from '../../components/viz/Cascade.svelte';
+import { neighbors } from '../../chapters';
+
+<Cascade client:load {...neighbors('22-streaming-cascade')} />
+
+<details>
+<summary>Where this chapter's claims come from</summary>
+
+**The profile.** The chapter follows SGLang-Omni's `qwen3-asr-qwen3-tts-vivian` profile (`examples/streaming_cascade/profiles/qwen3-asr-qwen3-tts-vivian/launch.yaml`). It starts three services: Qwen3.8-27B with thinking off, served by SGLang on port 8000 on GPU 0 with `--mem-fraction-static 0.85`; Qwen3-ASR-1.7B, served by SGLang-Omni on port 8002 on GPU 1 with 0.08; and Qwen3-TTS-12Hz-1.7B-Base, served by SGLang-Omni on port 8005 on GPU 1 with 0.12, cloning the voice of one recording.
+
+**The nodes (Steps 3 and 4).** The cascade server's graph is the profile's `session_nodes`: `vad`, `asr` (kind `openai_transcription`), `dialog`, `llm` (`openai_chat`), `tts` (`openai_speech`) and `aligner` (`alignment`). Each node's `inputs` are the edges drawn in Step 4. The `aligner` node, the client's own events (`input:session` and the `interrupt` control) and `vad:session` into `dialog` are used only to stop a reply, and are left to the next chapter.
+
+**vad and asr (Step 5).** The `vad` node runs `StreamingVAD` (`sglang_omni/audio/vad.py`) with the node's settings (`sglang_omni/models/vad/node.py`). It dates the start of speech `prefix_padding_ms`, 300 ms, before the first speech frame, and sends the stop after `silence_duration_ms` of silence. The detector's own default is 500 ms; the node sets 800 ms, because in SGLang-Omni's English and Chinese runs a pause after a comma or a short "Sorry." often ran past 500 ms and split one question into two turns. While no utterance is open, `asr` holds the last 2,000 ms of audio (`AUDIO_LOOKBACK_MS` in `sglang_omni/audio/segmentation.py`), so audio from before the start's earlier date is still there when the start arrives. At the stop it sends the utterance, its 800 ms of silence included, as one WAV file to the ASR server's `/v1/audio/transcriptions`.
+
+**dialog (Step 6).** `dialog` (`sglang_omni/models/streaming_cascade/dialog.py`) starts its list with the profile's `system_prompt`, appends each transcript as a user message, sends the whole list to `llm`, and appends the reply once `turn.done` arrives. It never shortens the list. Before each turn it checks the history plus the new transcript plus `max_text_chars` (16,000) against `max_history_chars` (65,536), and if that is over, it fails the turn with "conversation exceeds max_history_chars; open a new session". Resending the list each turn costs little prefill because SGLang's prefix cache already holds all of it but the new question (Ch. 8 Step 6). Turns 1 and 2 in Step 6 are illustrative, and the profile's system prompt is longer than shown.
+
+**tts (Step 7).** `tts` (`speak_reply` in `sglang_omni/models/streaming_cascade/synthesizers.py`) reads the reply as it streams in and cuts it with `sentences()` (`base.py`): at each sentence end, and a sentence over `max_sentence_words`, 24, at a comma, colon or dash where it can. Each piece is one streaming `/v1/audio/speech` request, and the next is sent only when the response before it has ended, so the requests run one at a time while the sound of each is passed on as it arrives. Before the sound of each sentence after the first, `tts` adds `sentence_pause_ms` of silence, 200 in this profile. Each request ends at its last word, so without the pause the sentences play about 0.12 s apart, where one request reading the whole reply leaves about 0.35 s.
+
+**Sending the sound, and turn.done (Step 8).** The server's `DeliveryPacer` (`sglang_omni/pipeline/session_delivery.py`) lets a reply's sound out at most `max_output_lead_ms`, 1,000 by default, ahead of the time since the reply's first sound left. It cuts a chunk at that point, holds the rest, and checks again each time the next 40 ms (`MIN_SLICE_MS`) comes due. SGLang-Omni's guide gives the reason: an interruption cannot take back sound the client already holds. `tts` publishes `turn.done` once its last sound is made, but the pacer holds it until the clock reaches the end of the reply's sound, when the client has played it, and only then does `dialog` receive it (`session_graph.py`).
+
+**Times.** Every time in Steps 5 and 8 is illustrative except the first sound. SGLang-Omni's guide (`docs/developer_reference/full_duplex_guide.md`) measured a median of 1.29 s from the end of the user's speech to the first sound of a reply of several sentences, over 15 turns on two H200s, with Qwen3.8-27B and the synthesizer reading the model's text directly, as this profile does. In Step 8 `tts` makes sound three times faster than it plays; that factor is chosen for the picture, not measured.
+
+</details>

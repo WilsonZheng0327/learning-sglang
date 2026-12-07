@@ -18,6 +18,6 @@ import { neighbors } from '../../chapters';
 
 **The 33%.** SGLang-Omni's design notes (PR #496) report that its text-only pipeline, which runs every stage in one process, cut its mean latency by 33% when its stages began passing references instead of going through the relay.
 
-**What is not Omni's own.** CUDA IPC, shared memory and RDMA transfer engines are general tools. SGLang also uses Mooncake to move KV cache between servers in prefill-decode disaggregation (chapter 28). What SGLang-Omni adds is the choice per edge, from where the edge's two stages sit.
+**What is not Omni's own.** CUDA IPC, shared memory and RDMA transfer engines are general tools. SGLang also uses Mooncake to move KV cache between servers in prefill-decode disaggregation (chapter 30). What SGLang-Omni adds is the choice per edge, from where the edge's two stages sit.
 
 </details>

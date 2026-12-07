@@ -8,7 +8,7 @@
   let { prev, next }: { prev?: NavLink; next?: NavLink } = $props();
 
   const CH_ENGINE = chNum('10-engine'), CH_PROC = chNum('09-one-request'), CH_OMNI = chNum('16-omni-models'), CH_EDGES = chNum('18-between-stages');
-  const CH_PLACE = chNum('19-sharing-gpus'), CH_TP = chNum('24-tensor-parallel');
+  const CH_PLACE = chNum('19-sharing-gpus'), CH_TP = chNum('26-tensor-parallel');
   // chapter 16's 20 s spoken answer, in frames
   const A_SEC = 20;
   const FRAMES = (A_SEC * SPEECH_OUT_HZ) / SAMPLES_PER_FRAME;   // 250

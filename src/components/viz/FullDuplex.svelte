@@ -4,7 +4,7 @@
   import StepControls from '../StepControls.svelte';
   import LoopProgress from '../LoopProgress.svelte';
   import { chapterNumber as chNum, type NavLink } from '../../chapters';
-  import { HBM_GB, BYTES, OMNI_PARAMS_B as P, OMNI_KB_PER_TOKEN as KV_KB, AUDIO_FRAMES_PER_SEC, AUDIO_POS_PER_100 } from '../../numbers';
+  import { HBM_GB, BYTES, OMNI_PARAMS_B as P, OMNI_KB_PER_TOKEN as KV_KB, AUDIO_FRAMES_PER_SEC, AUDIO_POS_PER_100, VAD_SILENCE_MS as VAD_MS } from '../../numbers';
   let { prev, next }: { prev?: NavLink; next?: NavLink } = $props();
 
   const CH_KV = chNum('07-kv-memory'), CH_PREFIX = chNum('08-prefix-caching'), CH_OMNI = chNum('16-omni-models'), CH_STAGES = chNum('17-stages-and-schedulers'), CH_BETWEEN = chNum('18-between-stages'), CH_GPUS = chNum('19-sharing-gpus');
@@ -27,7 +27,6 @@
   // step 1: the same eleven seconds of the listener, served turn-based behind a VAD and full duplex. Times in seconds.
   const DX0 = 150, DPX = 50, DUPLEX_S = 11;
   const dx = (s: number) => DX0 + s * DPX;
-  const VAD_MS = 800;                                                    // Qwen3-Omni's VAD: this much silence ends a turn
   const LISTENER = [{ a: 0, b: 1.6, n: 'is it cold…' }, { a: 2.8, b: 4.3, n: '…in Paris?' }, { a: 6.6, b: 7.5, n: 'mm-hm' }];
   const SILENT = [1.6, 4.3, 7.5].map((a) => ({ a, b: a + VAD_MS / 1000 }));   // the silence the VAD waits out after each stretch of speech
   const TURNS = [{ a: 2.4, b: 2.8, n: '', cut: true }, { a: 5.1, b: 6.6, n: 'the answer', cut: true }, { a: 8.3, b: DUPLEX_S, n: 'a reply to “mm-hm”', cut: false }];

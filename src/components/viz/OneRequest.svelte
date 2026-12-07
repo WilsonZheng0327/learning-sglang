@@ -4,7 +4,7 @@
   import { chapterNumber as chNum, chapters, type NavLink } from '../../chapters';
   import { W_GB, HBM_GB, BW } from '../../numbers';
   let { prev, next }: { prev?: NavLink; next?: NavLink } = $props();
-  const CH_ENGINE = chNum('10-engine'), CH_TP = chNum('24-tensor-parallel'), CH_DP = chNum('26-dp-attention');
+  const CH_ENGINE = chNum('10-engine'), CH_TP = chNum('26-tensor-parallel'), CH_DP = chNum('28-dp-attention');
 
   const tStep = W_GB / BW;                                  // ≈ 4.8 ms decode step, from chapter 4
   const fmt = (ms: number) => (ms < 10 ? ms.toFixed(1) : ms.toFixed(0)) + ' ms';

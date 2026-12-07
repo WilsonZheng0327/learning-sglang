@@ -51,6 +51,8 @@ Speech and vision break the assumptions of Part I, one at a time.
 | 19 | [Sharing GPUs](https://wilsonzheng0327.github.io/learning-sglang/ch/19-sharing-gpus/) | Several models, one card. | live |
 | 20 | [Streaming audio decode](https://wilsonzheng0327.github.io/learning-sglang/ch/20-streaming-audio/) | Output with a real-time deadline. | live |
 | 21 | [Full duplex](https://wilsonzheng0327.github.io/learning-sglang/ch/21-full-duplex/) | Listening while speaking. | live |
+| 22 | [The streaming cascade](https://wilsonzheng0327.github.io/learning-sglang/ch/22-streaming-cascade/) | Three models, one conversation. | live |
+| 23 | [Interruption](https://wilsonzheng0327.github.io/learning-sglang/ch/23-interruption/) | Stopping a reply that is already on its way. | live |
 
 ### More from one GPU
 
@@ -58,8 +60,8 @@ Every pass still reads all of the weights: make that read smaller, and keep the 
 
 | # | Chapter | Hook | Status |
 |---|---|---|---|
-| 22 | Quantization | Shrinking the read every step pays for. | planned |
-| 23 | Two-batch overlap | Hiding communication behind compute. | planned |
+| 24 | Quantization | Shrinking the read every step pays for. | planned |
+| 25 | Two-batch overlap | Hiding communication behind compute. | planned |
 
 ### More than one GPU
 
@@ -67,12 +69,12 @@ The model, the cache, or the traffic no longer fits on one card.
 
 | # | Chapter | Hook | Status |
 |---|---|---|---|
-| 24 | Tensor parallelism | A model bigger than one GPU. | planned |
-| 25 | Pipeline & expert parallelism | Splitting by layer, and by expert. | planned |
-| 26 | Data-parallel attention | Replicate the attention side, share the rest. | planned |
-| 27 | Hierarchical KV cache | When 64 GB is not enough. | planned |
-| 28 | Prefill-decode disaggregation | Two clocks, two machines. | planned |
-| 29 | The router | Many engines, one front door. | planned |
+| 26 | Tensor parallelism | A model bigger than one GPU. | planned |
+| 27 | Pipeline & expert parallelism | Splitting by layer, and by expert. | planned |
+| 28 | Data-parallel attention | Replicate the attention side, share the rest. | planned |
+| 29 | Hierarchical KV cache | When 64 GB is not enough. | planned |
+| 30 | Prefill-decode disaggregation | Two clocks, two machines. | planned |
+| 31 | The router | Many engines, one front door. | planned |
 
 ## Running locally
 

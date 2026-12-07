@@ -1,0 +1,34 @@
+---
+layout: ../../layouts/Chapter.astro
+slug: 23-interruption
+---
+import Interruption from '../../components/viz/Interruption.svelte';
+import { neighbors } from '../../chapters';
+
+<Interruption client:load {...neighbors('23-interruption')} />
+
+<details>
+<summary>Where this chapter's claims come from</summary>
+
+
+**The example (Steps 1 and 2).** The turn is chapter 22's Step 8, with its illustrative times: the sound of the reply's three sentences ends at 1.8, 3.4 and 5.2 s, and the server sends sound at most 1.0 s ahead of what has played, so when the listener's device (the client) has played 2.4 s the server has sent 3.4 s. With these times llm and tts have finished before the listener speaks; a longer reply can still be in either.
+
+**The four jobs (Step 3).** The map leaves out `asr` and the three model servers. Job 4 also needs the `aligner` node, which reports where the reply's sentences and words end (Steps 7 and 8).
+
+**When to stop (Step 4).** `Dialog.handle` (`models/streaming_cascade/dialog.py`) ends an open reply on `speech.started` from `vad`, and `Dialog.control` does the same for the client's `interrupt`, which is `response.cancel` in the realtime protocol. Waiting for the transcript would cost the 1.4 s of speech, `vad`'s 800 ms of silence and the ASR request, 100 ms here as in chapter 22.
+
+**Control edges (Step 5).** An input written `{kind: control, source, event}` hands the event to the node as a `control` operation, outside its input queue. `llm` and `tts` are `Replier`s (`models/streaming_cascade/base.py`): an `interrupt` cancels the reply task of its turn, which closes that turn's request to the chat or TTS server. The profile's control edges do not set `preempt`, so the session does not cancel the nodes' in-flight appends; each node cancels its own work.
+
+**Dropping by turn (Step 6).** Every chunk of a reply carries its turn number. When an `interrupt` reaches a node, `fence_control_edge` (`pipeline/session_graph.py`) adds the turn to that node's `interrupted_turns`, removes the turn's chunks from other nodes still queued for it, drops the turn's output the session holds for pacing and the turn's reply data not yet taken by the connection, and sends `reply.delivered` with the audio the connection took to the nodes that read the node's signals. Later chunks of the turn are dropped too. The client's own input and the controls about the interruption pass. A turn stays on the list until the session closes. The split of the held sound into two pieces is illustrative.
+
+**The cut (Step 7).** `Dialog.truncate` takes the smaller of the client's `truncate` position (`conversation.item.truncate`) and the server's `reply.delivered`, or 0 when neither has arrived, and keeps the reply text up to the last `reply.progress` boundary whose audio ends at or before it (`heard_prefix`). It cuts again on every report for that turn, including one that arrives after the next reply began, until a later reply ends. Once a client `truncate` has arrived, each cut is reported to the client as `reply.heard`. The browser demo sends no `truncate`, so there the history keeps what the server sent, which is ahead of what was played by up to 1.0 s.
+
+**The aligner (Step 8).** `alignment` (`models/streaming_cascade/alignment.py`) reports `reply.progress`. `sentence` passes on the sentence ends; `forced` also sends each finished sentence and its audio to a worker running Qwen3-ForcedAligner-0.6B on port 8010 and reports the word ends it returns; `asr` transcribes the sound of the sentence at the cut. A sentence whose sound was not complete gets no word ends; the profile sets `heard_asr_url`, so such a sentence is transcribed up to the cut by the ASR server. Step 8's word times are illustrative.
+
+**The prompt (Step 9).** `prompt_messages` ends a cut reply with `…` and adds `CUT_REPLY_NOTE` to the system message. A comment cites issue #3063: shown as is, cut replies read to the model as how it answers, and after a few interruptions it replied in fragments. A reply that finished has a trailing `…` removed, so it does not read as cut. A reply of which nothing is kept leaves no entry once the next utterance arrives, and the two user messages around it are joined (`join_around`).
+
+**The next turn (Step 10).** `respond_to_waiting` answers a waiting utterance only when no reply is open and, after an interrupted reply, once `reply.delivered` or `truncate` has arrived; here `reply.delivered` came with the interrupt. If the listener is still speaking when that reply opens, it is interrupted at once. The chat server is sent a new request with the cut history; nothing in it is rolled back. Turn 4's reply length is illustrative, and its first sound comes 1.3 s after the listener stops, as in chapter 22.
+
+**What is left out.** Speaking through a tool, Smart Turn and languages are not covered.
+
+</details>

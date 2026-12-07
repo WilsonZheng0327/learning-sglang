@@ -34,16 +34,18 @@ export const chapters: Chapter[] = [
   { part: 'omni', slug: '19-sharing-gpus', title: 'Sharing GPUs', hook: 'Several models, one card.', ready: true },
   { part: 'omni', slug: '20-streaming-audio', title: 'Streaming audio decode', hook: 'Output with a real-time deadline.', ready: true },
   { part: 'omni', slug: '21-full-duplex', title: 'Full duplex', hook: 'Listening while speaking.', ready: true },
+  { part: 'omni', slug: '22-streaming-cascade', title: 'The streaming cascade', hook: 'Three models, one conversation.', ready: true },
+  { part: 'omni', slug: '23-interruption', title: 'Interruption', hook: 'Stopping a reply that is already on its way.', ready: true },
 
-  { part: 'faster', slug: '22-quantization', title: 'Quantization', hook: 'Shrinking the read every step pays for.', ready: false },
-  { part: 'faster', slug: '23-two-batch-overlap', title: 'Two-batch overlap', hook: 'Hiding communication behind compute.', ready: false },
+  { part: 'faster', slug: '24-quantization', title: 'Quantization', hook: 'Shrinking the read every step pays for.', ready: false },
+  { part: 'faster', slug: '25-two-batch-overlap', title: 'Two-batch overlap', hook: 'Hiding communication behind compute.', ready: false },
 
-  { part: 'scale', slug: '24-tensor-parallel', title: 'Tensor parallelism', hook: 'A model bigger than one GPU.', ready: false },
-  { part: 'scale', slug: '25-pipeline-expert-parallel', title: 'Pipeline & expert parallelism', hook: 'Splitting by layer, and by expert.', ready: false },
-  { part: 'scale', slug: '26-dp-attention', title: 'Data-parallel attention', hook: 'Replicate the attention side, share the rest.', ready: false },
-  { part: 'scale', slug: '27-hierarchical-kv', title: 'Hierarchical KV cache', hook: 'When 64 GB is not enough.', ready: false },
-  { part: 'scale', slug: '28-disaggregation', title: 'Prefill-decode disaggregation', hook: 'Two clocks, two machines.', ready: false },
-  { part: 'scale', slug: '29-router', title: 'The router', hook: 'Many engines, one front door.', ready: false },
+  { part: 'scale', slug: '26-tensor-parallel', title: 'Tensor parallelism', hook: 'A model bigger than one GPU.', ready: false },
+  { part: 'scale', slug: '27-pipeline-expert-parallel', title: 'Pipeline & expert parallelism', hook: 'Splitting by layer, and by expert.', ready: false },
+  { part: 'scale', slug: '28-dp-attention', title: 'Data-parallel attention', hook: 'Replicate the attention side, share the rest.', ready: false },
+  { part: 'scale', slug: '29-hierarchical-kv', title: 'Hierarchical KV cache', hook: 'When 64 GB is not enough.', ready: false },
+  { part: 'scale', slug: '30-disaggregation', title: 'Prefill-decode disaggregation', hook: 'Two clocks, two machines.', ready: false },
+  { part: 'scale', slug: '31-router', title: 'The router', hook: 'Many engines, one front door.', ready: false },
 ];
 
 export interface NavLink { title: string; href: string; ready: boolean }

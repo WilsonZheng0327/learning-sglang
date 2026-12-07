@@ -8,7 +8,7 @@
   let { prev, next }: { prev?: NavLink; next?: NavLink } = $props();
 
   const CH_PROC = chNum('09-one-request'), CH_OMNI = chNum('16-omni-models'), CH_STAGES = chNum('17-stages-and-schedulers');
-  const CH_GPUS = chNum('19-sharing-gpus'), CH_DISAGG = chNum('28-disaggregation');
+  const CH_GPUS = chNum('19-sharing-gpus'), CH_DISAGG = chNum('30-disaggregation');
 
   // chapter 16's request, in the units that cross the edges
   const PHOTO = 896, Q_SEC = 10, CHUNK = 10;
