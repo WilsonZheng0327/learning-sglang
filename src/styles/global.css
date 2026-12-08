@@ -62,14 +62,21 @@ a { color: inherit; text-decoration: none; }
 /* the viz figure grows to fill whatever the header and footer leave */
 .stage .viz { flex: 1 1 auto; min-height: 0; }
 
-.stage details { flex: 0 0 auto; font-size: 0.85rem; margin-top: 0.25rem; }
+/* The prose under the stage is one line of summaries (.notes puts several side by side), so it never takes the
+   stage's height. Opened, a note's body floats over the page and scrolls on its own; a click outside it or Escape closes it. */
+.stage .notes { flex: 0 0 auto; display: flex; flex-wrap: wrap; gap: 0 1.75rem; }
+.stage .notes > details { flex-shrink: 1; }
+.stage details { flex: 0 0 auto; font-size: 0.85rem; margin-top: 0.25rem; min-width: 0; overflow-wrap: break-word; }
+/* only the body floats (::details-content): the summary stays on its line, so the stage never changes size, and sits
+   above the backdrop as the way back */
+.stage details[open]::details-content { position: fixed; z-index: 50; --side: max(1.5rem, calc((100vw - var(--sidebar)) / 2 - 25rem)); inset: 6vh var(--side) auto calc(var(--sidebar) + var(--side)); max-height: 82vh; overflow-y: auto; overscroll-behavior: contain; background: white; border: 1px solid var(--line); border-radius: 12px; padding: 0.4rem 1.4rem 1.2rem; box-shadow: 0 0 0 100vmax rgb(15 23 42 / 0.4), 0 16px 48px rgb(0 0 0 / 0.25); }
+.stage details[open] > summary { position: relative; z-index: 51; color: var(--fg); }
+.stage details[open] > summary::after { content: ' · close ✕'; color: var(--muted); }
 .stage details summary { cursor: pointer; color: var(--muted); user-select: none; font-family: var(--mono); font-size: 0.75rem; }
 .stage details summary:hover { color: var(--fg); }
-.stage details[open] { background: white; border: 1px solid var(--line); border-radius: 12px; padding: 0.75rem 1rem; }
 .stage pre { font-size: 0.85rem; line-height: 1.55; padding: 0.9rem 1.1rem; border-radius: 8px; overflow-x: auto; border: 1px solid var(--line); margin: 0.6rem 0 0; }
 .stage code { font-family: var(--mono); }
 .stage .katex-display { margin: 0.6rem 0 0; overflow-x: auto; overflow-y: hidden; }
-.stage details { min-width: 0; overflow-wrap: break-word; }
 
 /* home page */
 .home { max-width: none; padding: 3.5rem 4rem 3rem; }
@@ -136,4 +143,5 @@ a { color: inherit; text-decoration: none; }
   .stage-head .hook { font-size: 0.92rem; }
   .chapter-nav { white-space: normal; flex-wrap: wrap; justify-content: space-between; gap: 0.3rem 1rem; padding-bottom: 0; font-size: 0.8rem; }
   .stage .viz .canvas { padding: 0.35rem; border-radius: 12px; }
+  .stage details[open]::details-content { inset: 4vh 0.75rem auto; max-height: 88vh; padding: 0.4rem 1rem 1rem; }
 }

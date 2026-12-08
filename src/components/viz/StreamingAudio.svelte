@@ -76,7 +76,7 @@
     return pts.length > 1 ? 'M ' + pts.join(' L ') : '';
   };
   // the inside step: one request of 34 frames through code2wav's streaming scheduler. The first 10 frames arrive
-  // one at a time, then tens, then the last 4 with the talker's done signal (times illustrative)
+  // one at a time, then tens, then the last 4 with the talker's done signal (times are examples)
   const IN_FRAMES = 34;
   // after the first ten frames count in, every status line holds for HOLD ms
   const HOLD = 5000, FIRST10 = 1800 + CHUNK * 300;
@@ -176,7 +176,7 @@
               <line x1={tx(t)} y1={c.y + 16} x2={tx(t)} y2={c.y + 78} stroke="var(--fg)" stroke-width="1" opacity="0.35" />
             </g>
           {/each}
-          <text x={W / 2} y={H - 26} text-anchor="middle" class="footnote">{CHUNK_MS} ms: {CHUNK} frames × {FRAME_MS} ms (Ch. {CH_OMNI} Step 3) · arrival times illustrative · dotted: a chunk waiting to play</text>
+          <text x={W / 2} y={H - 26} text-anchor="middle" class="footnote">{CHUNK_MS} ms: {CHUNK} frames × {FRAME_MS} ms (Ch. {CH_OMNI} Step 3) · arrival times are examples · dotted: a chunk waiting to play</text>
           <text x={W / 2} y={H - 10} text-anchor="middle" class="footnote">SGLang-Omni's benchmark scores each request by its longest gap and counts how many stay within 50, 100 and 200 ms</text>
         </g>
       {/if}
@@ -242,7 +242,7 @@
               <text x="16" y="328" class="legend">the listener hears nothing until the last frame is written and decoded</text>
             {/if}
           </g>
-          <text x={W / 2} y={H - 26} text-anchor="middle" class="footnote">{streaming ? `illustrative pace: a frame every ${GEN_MS} ms, twice real time · blue: frames, ten to a group · dark: a code2wav call · light: played` : `illustrative pace: a frame every ${GEN_MS} ms, twice real time · ${ANSWER_FRAMES} frames: Ch. ${CH_OMNI} Step 4's 20 s answer ÷ ${FRAME_MS} ms`}</text>
+          <text x={W / 2} y={H - 26} text-anchor="middle" class="footnote">{streaming ? `example pace: a frame every ${GEN_MS} ms, twice real time · blue: frames, ten to a group · dark: a code2wav call · light: played` : `example pace: a frame every ${GEN_MS} ms, twice real time · ${ANSWER_FRAMES} frames: Ch. ${CH_OMNI} Step 4's 20 s answer ÷ ${FRAME_MS} ms`}</text>
           <text x={W / 2} y={H - 10} text-anchor="middle" class="footnote">{streaming ? 'measured: SGLang-Omni made sound in 38% of its playing time (real-time factor 0.38, 16 requests on one H100)' : 'a request that asks for its sound whole gets this: SGLang-Omni decodes as it goes but sends the sound once, at the end'}</text>
         </g>
       {/if}
@@ -307,7 +307,7 @@
             <text x="18" y="312" class="pt">·</text><text x="28" y="312" class="legend">the state is per request, so many requests sit in code2wav at once, each at its own point</text>
             <text x="18" y="329" class="pt">·</text><text x="28" y="329" class="legend">a decode needs {CHUNK} new frames, except the last, which goes out when the talker says it is done</text>
           </g>
-          <text x={W / 2} y={H - 26} text-anchor="middle" class="footnote">blue: received, not yet sound · dark: sent as sound · bracket: the window being decoded (step 5) · times illustrative</text>
+          <text x={W / 2} y={H - 26} text-anchor="middle" class="footnote">blue: received, not yet sound · dark: sent as sound · bracket: the window being decoded (step 5) · times are examples</text>
           <text x={W / 2} y={H - 10} text-anchor="middle" class="footnote">SGLang-Omni's Code2WavScheduler, on StreamingVocoderBase: keep frames, decode the new part, send it, flush the rest at the end</text>
         </g>
       {/if}
@@ -356,7 +356,7 @@
             <text x={x0} y="326" class="tag strong">{k}: {earlier} + {CHUNK} = {earlier + CHUNK}</text>
           {/each}
           <text x="16" y="352" class="legend">code2wav keeps nothing from one window to the next, so the frames before have to go in again</text>
-          <text x={W / 2} y={H - 26} text-anchor="middle" class="footnote">earlier frames, dashed, up to {LEFT}: decoded again, their sound thrown away · dark: new frames, whose sound is sent · waves illustrative</text>
+          <text x={W / 2} y={H - 26} text-anchor="middle" class="footnote">earlier frames, dashed, up to {LEFT}: decoded again, their sound thrown away · dark: new frames, whose sound is sent · waves are examples</text>
           <text x={W / 2} y={H - 10} text-anchor="middle" class="footnote">code2wav keeps the last {CHUNK} × {fmt(SAMPLES_PER_FRAME)} samples of each window (left_context_size = {LEFT})</text>
         </g>
       {/if}

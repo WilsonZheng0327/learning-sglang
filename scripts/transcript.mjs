@@ -118,8 +118,7 @@ const EXTRACT = `(() => {
 
 const prose = (slug) => {
   const mdx = readFileSync(`src/pages/ch/${slug}.mdx`, 'utf8');
-  const m = mdx.match(/<details>\s*<summary>([\s\S]*?)<\/summary>([\s\S]*?)<\/details>/);
-  return m ? { summary: m[1].trim(), body: m[2].trim() } : null;
+  return [...mdx.matchAll(/<details>\s*<summary>([\s\S]*?)<\/summary>([\s\S]*?)<\/details>/g)].map((m) => ({ summary: m[1].trim(), body: m[2].trim() }));
 };
 
 const browser = await launch({ port: 9334 });
@@ -153,8 +152,7 @@ const transcribe = async (ch) => {
     flag('OVERLAP · stage text covering other stage text.', s.overlaps);
     flag('RULE · breaks a layout rule in AGENTS.md.', s.rules);
   }
-  const p = prose(ch.slug);
-  if (p) { out.push(`## Prose · ${p.summary}`, '', p.body, ''); }
+  for (const p of prose(ch.slug)) out.push(`## Prose · ${p.summary}`, '', p.body, '');
   writeFileSync(join(outDir, `${ch.slug}.md`), out.join('\n'));
 
   const at = (pred) => steps.filter(pred).map((s) => s.step).join(', ');

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { fade } from 'svelte/transition';
   import StepControls from '../StepControls.svelte';
+  import { arrowheads } from '../arrowheads';
   import { chapterNumber as chNum, type NavLink } from '../../chapters';
   import {
     ALIGNER_PORT, CASCADE_QUESTION as Q, CASCADE_REPLY, CASCADE_REPLY_SENTENCE_END_MS as SENT_END, CASCADE_TURN,
@@ -33,8 +34,8 @@
   const lastWord = WORDS2.filter((x) => x.end <= HEARD).length;
   const WORD_CUT = `${SENTENCES[0]} ${WORDS2.slice(0, lastWord).map((x) => x.w).join(' ')}`;
 
-  type Scene = 'problem' | 'where' | 'map' | 'trigger' | 'control' | 'drop' | 'cut' | 'words' | 'prompt' | 'next';
-  const ORDER: Scene[] = ['problem', 'where', 'map', 'trigger', 'control', 'drop', 'cut', 'words', 'prompt', 'next'];
+  type Scene = 'problem' | 'where' | 'map' | 'trigger' | 'control' | 'drop' | 'aligner' | 'cut' | 'words' | 'prompt' | 'next';
+  const ORDER: Scene[] = ['problem', 'where', 'map', 'trigger', 'control', 'drop', 'aligner', 'cut', 'words', 'prompt', 'next'];
   const at = (s: Scene) => ORDER.indexOf(s) + 1;
   const JOB = 'stopping a reply';
   const HEAD: Record<Scene, string> = {
@@ -44,22 +45,24 @@
     trigger: `${JOB} · 1 of 4 · when to stop`,
     control: `${JOB} · 2 of 4 · stop llm and tts`,
     drop: `${JOB} · 3 of 4 · drop what the server holds`,
+    aligner: `${JOB} · 4 of 4 · the aligner, where each sentence ends`,
     cut: `${JOB} · 4 of 4 · keep only what was heard`,
-    words: `${JOB} · 4 of 4 · by sentence or by word`,
+    words: `${JOB} · 4 of 4 · the aligner's setting`,
     prompt: `the next prompt · the cut reply marked as cut`,
     next: `the next turn · turn ${T4}, a new request`,
   };
   const CAPTIONS: Record<Scene, string> = {
-    problem: `Ch. ${CH_CASCADE} Step 8's reply, but the listener says “${INT.text}” ${fmtS(HEARD)} into it. Nothing shown so far stops a reply, so it plays over them for ${fmtS(REPLY_MS - HEARD)} more.`,
+    problem: `Ch. ${CH_CASCADE} Step 8's reply, but the listener says “${INT.text}” ${fmtS(HEARD)} into it. Nothing shown so far stops a reply, so it talks over them.`,
     where: `When the listener starts speaking, llm and tts have finished. The server holds the last ${fmtS(HELD)} of sound and turn.done, and the device holds ${fmtS(UNPLAYED)} it has not played.`,
     map: `Stopping the reply takes four jobs: notice the listener, stop llm and tts, drop what the server holds, and keep in the history only what was heard.`,
     trigger: `dialog stops the reply at speech.started, the listener's first sound. Waiting for the transcript would let the reply play over them for ${fmtS(TEXT4_AT - SPOKE)} more.`,
     control: `dialog sends interrupt to llm and tts on control edges. A control edge skips the inbox, so the interrupt does not wait behind the text it is meant to stop.`,
     drop: `Every chunk carries its turn number. The interrupt puts turn ${T3} on a list, the server drops every turn ${T3} chunk it holds or gets later, and dialog is told ${fmtS(SENT)} went out.`,
+    aligner: `The reports give a time, but the history is text. The aligner, a node beside tts, reads the reply's text and sound and tells dialog when each sentence's sound ends.`,
     cut: `The history should keep only what was heard. dialog keeps none of the reply until a report arrives, then keeps the sentences whose sound ended by the smaller report.`,
-    words: `This profile's aligner finds where each word ended, so the cut can fall inside a sentence. The device played ${fmtS(HEARD)}, so the history keeps “${WORDS2.slice(0, lastWord).map((x) => x.w).join(' ')}” of sentence 2.`,
+    words: `The aligner node reports sentence ends, as in step ${at('cut')}, or with <code>method: forced</code> word ends too. This profile sets forced, so the history keeps “${WORDS2.slice(0, lastWord).map((x) => x.w).join(' ')}” of sentence 2.`,
     prompt: `The next prompt ends the cut reply with …, and a note in the system message says what … means. Without them, the model copied its cut replies and answered in fragments.`,
-    next: `The listener's words become turn ${T4}. dialog sends them with the cut history as a new request, and turn ${T4}'s reply starts ${fmtS(FIRST_SOUND)} after they stop, as in Ch. ${CH_CASCADE} Step 8.`,
+    next: `The listener's words become turn ${T4}. dialog sends them with the cut history as a new request, and turn ${T4}'s reply starts ${fmtS(FIRST_SOUND)} after they stop.`,
   };
   const steps = ORDER.map((scene) => ({ scene, caption: CAPTIONS[scene] }));
 
@@ -71,17 +74,19 @@
   const cur = $derived(steps[step]);
 
   // every step shows its parts one a second, as chapter 22's do
-  const PARTS: Record<Scene, number> = { problem: 3, where: 5, map: 5, trigger: 4, control: 5, drop: 5, cut: 4, words: 4, prompt: 5, next: 5 };
+  const PARTS: Record<Scene, number> = { problem: 3, where: 5, map: 5, trigger: 4, control: 5, drop: 5, aligner: 4, cut: 4, words: 4, prompt: 5, next: 5 };
   const PART_MS = 1000;
-  let shown = $state(0);
+  // the count is kept with its scene: effects run after the new step is drawn, so a bare count would show the
+  // new step with the old step's parts for a frame, then fade them out
+  let shown = $state({ scene: '' as Scene | '', n: 0 });
   $effect(() => {
-    const n = PARTS[cur.scene];
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { shown = n; return; }
-    shown = 0;
-    const timers = Array.from({ length: n }, (_, k) => setTimeout(() => (shown = k + 1), 150 + k * PART_MS));
+    const scene = cur.scene, n = PARTS[scene];
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { shown = { scene, n }; return; }
+    shown = { scene, n: 0 };
+    const timers = Array.from({ length: n }, (_, k) => setTimeout(() => (shown = { scene, n: k + 1 }), 150 + k * PART_MS));
     return () => timers.forEach(clearTimeout);
   });
-  const vis = (k: number) => (shown >= k ? 1 : 0);
+  const vis = (k: number) => (shown.scene === cur.scene && shown.n >= k ? 1 : 0);
 
   const W = 720, H = 400;
   const LIS = 'var(--gen)', MOD = 'var(--accent)', RED = 'var(--eos)', ADD = '#16a34a', ADD_SOFT = '#dcfce7';
@@ -92,10 +97,10 @@
   const ex = exFrom(4500), ex10 = exFrom(7000);
   const TICKS = [5, 6, 7, 8, 9, 10, 11, 12, 13], TICKS10 = [7, 8, 9, 10, 11, 12, 13, 14, 15];
   const PLAYED = SENT_END.map((e, k) => ({ from: PLAY_AT + SENT_START[k], to: PLAY_AT + e }));
-  const PY1 = 150, PY2 = 220, BAR = 18, AXIS_Y = 270;               // step 1
+  const PY1 = 130, PY2 = 220, BAR = 18, AXIS_Y = 270;               // step 1
   const WROWS = ['the listener speaks', 'llm', 'tts', 'the server sends', 'the listener hears'];
   const wy = (i: number) => 76 + i * 40, WBAR = 14, WAXIS = 270;     // step 2
-  // steps 7 and 8: the reply's own time, 0 to 5.2 s
+  // steps 8 and 9: the reply's own time, 0 to 5.2 s
   const rx = (ms: number) => 150 + ms * 0.1;
   // step 3's map
   const BY = 180, BW = 96, BH = 40;
@@ -104,7 +109,7 @@
 
 <figure class="viz">
   <div class="canvas">
-    <svg viewBox="0 0 {W} {H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Interruption, step {step + 1}">
+    <svg use:arrowheads viewBox="0 0 {W} {H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Interruption, step {step + 1}">
       <defs>
         {#each [['in-arrow-fg', 'var(--fg)'], ['in-arrow-red', 'var(--eos)'], ['in-arrow-mod', 'var(--accent)'], ['in-arrow-gen', 'var(--gen)']] as [id, c]}
           <marker {id} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
@@ -142,7 +147,7 @@
       {/snippet}
 
       {#key cur.scene}
-      <g in:fade={{ duration: 250 }}>
+      <g transition:fade={{ duration: 250 }}>
       <text x="16" y="42" class="rowlabel">{HEAD[cur.scene]}</text>
 
       {#if cur.scene === 'problem'}
@@ -168,11 +173,11 @@
         </g>
         <!-- 3: the rest of the reply plays over them -->
         <g style:opacity={vis(3)} style="transition: opacity 300ms">
-          <rect x={ex(SPOKE)} y={PY2 - BAR / 2 - 3} width={ex(PLAY_END) - ex(SPOKE) + 2} height={BAR + 6} rx="4" fill="none" stroke={RED} stroke-width="2" />
-          <text x={(ex(SPOKE) + ex(PLAY_END)) / 2} y={PY2 + BAR / 2 + 20} text-anchor="middle" class="tag strong" style:fill={RED}>plays over the listener for {fmtS(REPLY_MS - HEARD)}</text>
+          <rect x={ex(SPOKE)} y={PY2 - BAR / 2 - 3} width={ex(Math.min(SPOKE_END, PLAY_END)) - ex(SPOKE) + 2} height={BAR + 6} rx="4" fill="none" stroke={RED} stroke-width="2" />
+          <text x={(ex(SPOKE) + ex(Math.min(SPOKE_END, PLAY_END))) / 2} y={PY2 + BAR / 2 + 20} text-anchor="middle" class="tag strong" style:fill={RED}>talks over the listener</text>
         </g>
-        <text x={W / 2} y={H - 26} text-anchor="middle" class="footnote">the turn and its times are Ch. {CH_CASCADE} Step 8's, illustrative except the first sound</text>
-        <text x={W / 2} y={H - 10} text-anchor="middle" class="footnote">amber: the listener's speech · blue: the reply's sound, its sentences numbered · red: played over the listener</text>
+        <text x={W / 2} y={H - 26} text-anchor="middle" class="footnote">the turn is Ch. {CH_CASCADE} Step 8's · its times are examples, except the first sound, which was measured</text>
+        <text x={W / 2} y={H - 10} text-anchor="middle" class="footnote">amber: the listener's speech · blue: the reply's sound, its sentences numbered · red: the reply talking over the listener</text>
 
       {:else if cur.scene === 'where'}
         <!-- 1: Ch. 22 Step 8's rows for the reply -->
@@ -199,7 +204,7 @@
         <g style:opacity={vis(2)} style="transition: opacity 300ms">
           <rect x={ex(SPOKE)} y={wy(0) - WBAR / 2} width={ex(SPOKE_END) - ex(SPOKE)} height={WBAR} rx="3" fill={LIS} />
           <text x={ex(SPOKE_END) + 8} y={wy(0) + 4} class="tag">“{INT.text}”</text>
-          <line x1={ex(SPOKE)} y1={wy(0) + WBAR / 2 + 2} x2={ex(SPOKE)} y2={wy(4) + WBAR / 2 + 4} stroke={LIS} stroke-width="2" />
+          <line x1={ex(SPOKE)} y1={wy(0) + WBAR / 2 + 2} x2={ex(SPOKE)} y2={wy(4) + WBAR / 2 + 4} stroke="var(--fg)" stroke-width="1.6" />
         </g>
         <!-- 3: llm and tts have finished -->
         <g style:opacity={vis(3)} style="transition: opacity 300ms">
@@ -218,8 +223,8 @@
           <text x={ex(SPOKE) + 4} y={wy(4) + WBAR / 2 + 16} class="tag strong" style:fill={MOD}>{fmtS(UNPLAYED)} on the device, not played</text>
           <text x={ex(SPOKE) - 6} y={wy(4) + WBAR / 2 + 16} text-anchor="end" class="tag strong">heard: {fmtS(HEARD)}</text>
         </g>
-        <text x={W / 2} y={H - 26} text-anchor="middle" class="footnote">the server sends at most {fmtS(OUTPUT_LEAD_MS)} ahead of what has played (Ch. {CH_CASCADE} Step 8) · times illustrative</text>
-        <text x={W / 2} y={H - 10} text-anchor="middle" class="footnote">amber line: the listener starts speaking · dashed: sound not yet played</text>
+        <text x={W / 2} y={H - 26} text-anchor="middle" class="footnote">the server sends at most {fmtS(OUTPUT_LEAD_MS)} ahead of what has played (Ch. {CH_CASCADE} Step 8) · times are examples, not measurements</text>
+        <text x={W / 2} y={H - 10} text-anchor="middle" class="footnote">dark line: the listener starts speaking · dashed: sound not yet played</text>
 
       {:else if cur.scene === 'map'}
         <!-- 1: the path the reply takes, and vad beside it -->
@@ -244,8 +249,8 @@
         </g>
         <!-- 3: stop llm and tts -->
         <g style:opacity={vis(3)} style="transition: opacity 300ms">
-          <path d="M 160 {BY + BH + 2} C 160 256, 278 256, 278 {BY + BH + 3}" fill="none" stroke={RED} stroke-width="1.8" marker-end="url(#in-arrow-red)" />
-          <path d="M 172 {BY + BH + 2} C 172 290, 404 290, 404 {BY + BH + 3}" fill="none" stroke={RED} stroke-width="1.8" marker-end="url(#in-arrow-red)" />
+          <path d="M 160 {BY + BH + 2} C 160 254, 278 254, 278 {BY + BH + 16} V {BY + BH + 3}" fill="none" stroke={RED} stroke-width="1.8" marker-end="url(#in-arrow-red)" />
+          <path d="M 172 {BY + BH + 2} C 172 288, 404 288, 404 {BY + BH + 16} V {BY + BH + 3}" fill="none" stroke={RED} stroke-width="1.8" marker-end="url(#in-arrow-red)" />
           {@render badge(288, 273, 2)}
           <text x="288" y="299" text-anchor="middle" class="tag strong" style:fill={RED}>stop: interrupt to llm and tts</text>
         </g>
@@ -263,7 +268,7 @@
           <text x="360" y="348" text-anchor="middle" class="tag strong" style:fill={RED}>keep what was heard: the server reports what went out, the device what played</text>
         </g>
         <text x={W / 2} y={H - 26} text-anchor="middle" class="footnote">asr and the three model servers are left out · green: the cascade's nodes · red: what stopping a reply adds</text>
-        <text x={W / 2} y={H - 10} text-anchor="middle" class="footnote">4 also uses the aligner node, which says where each sentence and word ends (steps {at('cut')} and {at('words')})</text>
+        <text x={W / 2} y={H - 10} text-anchor="middle" class="footnote">4 also uses a node not drawn here, the aligner (step {at('aligner')})</text>
 
       {:else if cur.scene === 'trigger'}
         {@const PANELS = [{ t: 'WAITING FOR THE TRANSCRIPT', y0: 66, stop: TEXT4_AT }, { t: 'AT speech.started', y0: 176, stop: SPOKE }]}
@@ -297,7 +302,7 @@
         <g style:opacity={vis(4)} style="transition: opacity 300ms">
           <text x="16" y="316" class="legend">vad sends speech.started to dialog as well as to asr (Ch. {CH_CASCADE} Step 5), so dialog stops the reply at once</text>
         </g>
-        <text x={W / 2} y={H - 26} text-anchor="middle" class="footnote">grey: the silence vad waits for · dark: the ASR request · times illustrative</text>
+        <text x={W / 2} y={H - 26} text-anchor="middle" class="footnote">grey: vad's {VAD_SILENCE_MS} ms of silence, its default · dark: the ASR request · other times are examples</text>
         <text x={W / 2} y={H - 10} text-anchor="middle" class="footnote">the listener's words are still transcribed, and become the next turn (step {at('next')})</text>
 
       {:else if cur.scene === 'control'}
@@ -356,10 +361,19 @@
           <rect x="608" y="110" width="96" height="36" rx="6" fill={MOD} />
           <text x="656" y="132" text-anchor="middle" class="steplabel">the device</text>
         </g>
-        <!-- 2: the interrupt puts turn 3 on the list -->
+        <!-- 2: the interrupt puts turn 3 on the server's list, which every chunk is checked against -->
         <g style:opacity={vis(2)} style="transition: opacity 300ms">
-          <rect x="420" y="74" width="156" height="20" rx="4" fill="var(--eos-soft)" stroke={RED} />
-          <text x="498" y="88" text-anchor="middle" class="tag strong" style:fill={RED}>interrupted turns: {T3}</text>
+          <rect x="410" y="246" width="294" height="92" rx="8" fill="#fbfaf7" stroke={RED} stroke-width="1.4" />
+          <text x="422" y="264" class="boxtitle" style:fill={RED}>INTERRUPTED TURNS</text>
+          <text x="422" y="279" class="tag">the server's list: a chunk whose turn is here is dropped</text>
+          <rect x="422" y="288" width="72" height="20" rx="4" fill="var(--eos-soft)" stroke={RED} />
+          <text x="458" y="302" text-anchor="middle" class="tag strong" style:fill={RED}>turn {T3}</text>
+          <text x="502" y="302" class="tag">added by the interrupt</text>
+          <rect x="422" y="313" width="72" height="20" rx="4" fill="none" stroke="var(--faint)" stroke-dasharray="3 2" />
+          <text x="458" y="327" text-anchor="middle" class="tag">…</text>
+          <text x="502" y="327" class="tag">the next turn interrupted</text>
+          <line x1="560" y1="244" x2="560" y2="216" stroke={RED} stroke-width="1.4" stroke-dasharray="3 2" />
+          <text x="566" y="235" class="tag" style:fill={RED}>checks each chunk's turn</text>
         </g>
         <!-- 3: every turn 3 piece is dropped -->
         <g style:opacity={vis(3)} style="transition: opacity 300ms">
@@ -382,16 +396,59 @@
           <rect x="136" y="176" width="136" height="26" rx="5" fill="white" stroke={MOD} />
           <text x="204" y="193" text-anchor="middle" class="tag strong" style:fill={MOD}>sound · turn {T4}</text>
           <path d="M 274 189 H 656 V 150" fill="none" stroke={MOD} stroke-width="1.4" marker-end="url(#in-arrow-mod)" />
-          <text x="290" y="184" class="tag strong" style:fill={MOD}>passes: only turn {T3} is on the list</text>
+          <text x="290" y="184" class="tag strong" style:fill={MOD}>passes: turn {T4} is not on the list</text>
         </g>
-        <text x={W / 2} y={H - 26} text-anchor="middle" class="footnote">also dropped: turn {T3}'s chunks waiting in a node's inbox · red: dropped · the pieces' sizes illustrative</text>
+        <text x={W / 2} y={H - 26} text-anchor="middle" class="footnote">also dropped: turn {T3}'s chunks waiting in a node's inbox · red: dropped · the pieces' sizes are examples</text>
         <text x={W / 2} y={H - 10} text-anchor="middle" class="footnote">SGLang-Omni: interrupted_turns in pipeline/session_graph.py; a turn stays on the list until the session closes</text>
+
+      {:else if cur.scene === 'aligner'}
+        <!-- 1: the aligner, a node beside llm and tts -->
+        <g style:opacity={vis(1)} style="transition: opacity 300ms">
+          {@render node(40, 70, 110, 40, 'dialog', 'the conversation', true)}
+          {@render node(230, 70, 110, 40, 'llm', 'writes the text', true)}
+          {@render node(420, 70, 110, 40, 'tts', 'makes the sound', true)}
+          {#each [150, 340] as x0}
+            <line x1={x0 + 2} y1="90" x2={x0 + 77} y2="90" stroke="var(--fg)" stroke-width="1.4" marker-end="url(#in-arrow-fg)" />
+          {/each}
+          <line x1="532" y1="90" x2="572" y2="90" stroke="var(--fg)" stroke-width="1.4" marker-end="url(#in-arrow-fg)" />
+          <text x="580" y="94" class="tag">the server, the device</text>
+          {@render node(325, 170, 110, 40, 'aligner', 'a node of its own', true)}
+        </g>
+        <!-- 2: what it reads -->
+        <g style:opacity={vis(2)} style="transition: opacity 300ms">
+          <path d="M 285 112 V 140 H 355 V 167" fill="none" stroke="var(--fg)" stroke-width="1.4" marker-end="url(#in-arrow-fg)" />
+          <path d="M 475 112 V 140 H 405 V 167" fill="none" stroke="var(--fg)" stroke-width="1.4" marker-end="url(#in-arrow-fg)" />
+          <text x="279" y="134" text-anchor="end" class="tag">the reply's text</text>
+          <text x="481" y="134" class="tag">its sound, and each sentence's end</text>
+        </g>
+        <!-- 3: what it sends dialog: when each sentence's sound ends -->
+        <g style:opacity={vis(3)} style="transition: opacity 300ms">
+          <path d="M 323 190 H 95 V 113" fill="none" stroke="var(--fg)" stroke-width="1.4" marker-end="url(#in-arrow-fg)" />
+          <text x="110" y="183" class="tag strong">reply.progress</text>
+          <text x="40" y="240" class="boxtitle">WHAT IT SENDS DIALOG</text>
+          {#each SENTENCES as sn, k}
+            <rect x="40" y={252 + k * 26} width="220" height="20" rx="3" fill="#fbfaf7" stroke="var(--fg)" />
+            <text x="150" y={266 + k * 26} text-anchor="middle" class="tag strong">{sn}</text>
+            <text x="270" y={266 + k * 26} class="tag">its sound ends at {fmtS(SENT_END[k])}</text>
+          {/each}
+        </g>
+        <!-- 4: what dialog does with it -->
+        <g style:opacity={vis(4)} style="transition: opacity 300ms">
+          <text x="430" y="262" class="pt">·</text>
+          <text x="440" y="262" class="tag">a report says a time: the device played {fmtS(HEARD)}</text>
+          <text x="430" y="284" class="pt">·</text>
+          <text x="440" y="284" class="tag">with these ends, dialog turns it into text:</text>
+          <text x="440" y="298" class="tag">the sentences whose sound ended by then</text>
+          <text x="440" y="316" class="tag strong">by {fmtS(HEARD)}: “{SENTENCES[0]}”</text>
+        </g>
+        <text x={W / 2} y={H - 26} text-anchor="middle" class="footnote">with its default setting the aligner passes on the sentence ends tts reports · step {at('words')} has the setting that adds word ends</text>
+        <text x={W / 2} y={H - 10} text-anchor="middle" class="footnote">SGLang-Omni: the profile's aligner node, models/streaming_cascade/alignment.py · Ch. {CH_CASCADE} Step 4 left it out</text>
 
       {:else if cur.scene === 'cut' || cur.scene === 'words'}
         {@const words = cur.scene === 'words'}
         {@const ROWS = words
-          ? [{ t: 'BY SENTENCE END', end: SENT_END[keptBy(HEARD) - 1], keeps: `“${SENTENCES.slice(0, keptBy(HEARD)).join(' ')}”`, part: 3 },
-             { t: 'BY WORD END · this profile', end: WORDS2[lastWord - 1].end, keeps: `“${WORD_CUT}”`, part: 4 }]
+          ? [{ t: `method: sentence · the default, step ${at('cut')}`, end: SENT_END[keptBy(HEARD) - 1], keeps: `“${SENTENCES.slice(0, keptBy(HEARD)).join(' ')}”`, part: 3 },
+             { t: 'method: forced · this profile', end: WORDS2[lastWord - 1].end, keeps: `“${WORD_CUT}”`, part: 4 }]
           : [{ t: 'BEFORE ANY REPORT', end: 0, keeps: 'nothing', part: 2 },
              { t: "AFTER THE SERVER'S REPORT", end: SENT_END[keptBy(SENT) - 1], keeps: `sentences 1 and 2: sound to ${fmtS(SENT)} went out`, part: 3 },
              { t: "AFTER THE DEVICE'S REPORT TOO", end: SENT_END[keptBy(HEARD) - 1], keeps: `sentence 1: the smaller report is ${fmtS(HEARD)} played`, part: 4 }]}
@@ -404,6 +461,9 @@
             <text x={(rx(SENT_START[k]) + rx(SENT_END[k])) / 2} y="89" text-anchor="middle" class="tag strong">{sn}</text>
           {/each}
           {@render segs(SENT_END.map((e, k) => ({ from: SENT_START[k], to: e })), rx, 112, 20)}
+          {#if !words}
+            <text x="150" y="141" class="tag">the cut falls at a sentence end, as the aligner reports with its default setting (step {at('words')} has the other)</text>
+          {/if}
           {#if words}
             {@render mark(rx(HEARD), LIS, '')}
             <text x={rx(HEARD) - 5} y="62" text-anchor="end" class="tag strong" style:fill={LIS}>the device played {fmtS(HEARD)}</text>
@@ -429,7 +489,7 @@
           </g>
         {/if}
         {#each ROWS as o, i}
-          {@const y = (words ? 170 : 160) + i * (words ? 74 : 64)}
+          {@const y = (words ? 170 : 168) + i * (words ? 74 : 64)}
           <g style:opacity={vis(o.part)} style="transition: opacity 300ms">
             <text x="16" y={y} class="boxtitle">{o.t}</text>
             {#if o.end > 0}<rect x="150" y={y + 8} width={rx(o.end) - 150} height="20" rx="3" fill="var(--fg)" opacity="0.72" />{/if}
@@ -438,11 +498,11 @@
           </g>
         {/each}
         {#if words}
-          <text x={W / 2} y={H - 26} text-anchor="middle" class="footnote">white lines: where each word ended, from Qwen3-ForcedAligner-0.6B on port {ALIGNER_PORT} · word times illustrative</text>
+          <text x={W / 2} y={H - 26} text-anchor="middle" class="footnote">white lines: where each word ended, from Qwen3-ForcedAligner-0.6B on port {ALIGNER_PORT} · word times are examples</text>
           <text x={W / 2} y={H - 10} text-anchor="middle" class="footnote">a sentence whose sound was cut before its end gets no word ends; this profile then transcribes what was played</text>
         {:else}
           <text x={W / 2} y={H - 26} text-anchor="middle" class="footnote">dark: kept in the history · red dashed: dropped · the device's report is the client's conversation.item.truncate</text>
-          <text x={W / 2} y={H - 10} text-anchor="middle" class="footnote">where each sentence's sound ends comes from the aligner node, as reply.progress · the server's report is reply.delivered</text>
+          <text x={W / 2} y={H - 10} text-anchor="middle" class="footnote">the server's report is reply.delivered · where each sentence's sound ends: the aligner's reply.progress (step {at('aligner')})</text>
         {/if}
 
       {:else if cur.scene === 'prompt'}
@@ -517,7 +577,7 @@
           {/each}
           <text x={(ex10(SPOKE_END) + ex10(REPLY4_AT)) / 2} y={ny(4) - 22} text-anchor="middle" class="tag strong">{fmtS(FIRST_SOUND)}</text>
         </g>
-        <text x={W / 2} y={H - 26} text-anchor="middle" class="footnote">times illustrative · turn {T4}'s reply length illustrative · green: dialog's and vad's events</text>
+        <text x={W / 2} y={H - 26} text-anchor="middle" class="footnote">times and turn {T4}'s reply length are examples, not measurements · green: dialog's and vad's events</text>
         <text x={W / 2} y={H - 10} text-anchor="middle" class="footnote">if the listener is still speaking when a reply opens, dialog stops that reply at once</text>
       {/if}
       </g>

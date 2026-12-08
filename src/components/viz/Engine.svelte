@@ -254,7 +254,7 @@
           <g in:fade={{ delay: 1400 }}>
             <text x="16" y="348" class="legend">the GPU lane is solid: {fmt(plan + res)} of Python per step comes off the critical path,</text>
             <text x="16" y="366" class="legend">a step of {fmt(plan + tStep + res)} becomes {fmt(tStep)}: about {Math.round(((plan + tStep + res) / tStep - 1) * 100)}% more tokens per second on the same GPU</text>
-            <text x={W / 2} y={H - 10} text-anchor="middle" class="footnote">the CPU times are illustrative · launching a step's kernels inside the plan assumes chapter {CH_CUDA}'s CUDA graphs</text>
+            <text x={W / 2} y={H - 10} text-anchor="middle" class="footnote">the CPU times are examples, not measurements · launching a step's kernels inside the plan assumes chapter {CH_CUDA}'s CUDA graphs</text>
           </g>
         </g>
       {/if}

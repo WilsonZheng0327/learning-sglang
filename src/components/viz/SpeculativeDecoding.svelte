@@ -446,7 +446,7 @@
             <text x={OUTX + 66} y={RY(2) + 4} class="tag strong">together</text>
           </g>
           <text x={W / 2} y="340" text-anchor="middle" class="legend" in:fade={{ delay: 1300 }}>no guess sees the others, so later ones miss more: on chat 72% of first guesses survive, 63% of 7th</text>
-          <text x={W / 2} y={H - 26} text-anchor="middle" class="footnote">DFlash: Chen, Liang, Liu (ICML 2026) · {N} positions drawn; its default block is 16, in the same one pass · taps illustrative</text>
+          <text x={W / 2} y={H - 26} text-anchor="middle" class="footnote">DFlash: Chen, Liang, Liu (ICML 2026) · {N} positions drawn; its default block is 16, in the same one pass · taps are examples</text>
           <text x={W / 2} y={H - 10} text-anchor="middle" class="footnote">survival rates: DSpark's paper, Qwen3-4B target, given every earlier guess survived (step 8's setup)</text>
         </g>
       {/if}
@@ -519,7 +519,7 @@
             <text x="18" y="296" class="pt">·</text><text x="28" y="296" class="legend">the link: in DFlash each guess is made on its own; here each next guess is based on the guess before it</text>
             <text x="18" y="313" class="pt">·</text><text x="28" y="313" class="legend">the cut: in a full batch, checking a likely miss takes room from other requests, so fewer are sent</text>
           </g>
-          <text x={W / 2} y={H - 26} text-anchor="middle" class="footnote">the chances are illustrative · each is the product of the guess's own score and those above it, which must all survive</text>
+          <text x={W / 2} y={H - 26} text-anchor="middle" class="footnote">the chances are examples · each is the product of the guess's own score and those above it, which must all survive</text>
           <text x={W / 2} y={H - 10} text-anchor="middle" class="footnote">DSpark: DeepSeek-AI and Peking University (2026) · its small head is a rank-256 bias from the guess above</text>
         </g>
       {/if}

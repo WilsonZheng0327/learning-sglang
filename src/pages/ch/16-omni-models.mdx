@@ -7,6 +7,8 @@ import { neighbors } from '../../chapters';
 
 <OmniModels client:load {...neighbors('16-omni-models')} />
 
+<div class="notes">
+
 <details>
 <summary>The running example, and where its numbers come from</summary>
 
@@ -28,3 +30,5 @@ import { neighbors } from '../../chapters';
 **The talker's wait.** SGLang-Omni's talker scheduler (`talker_scheduler.py`) holds a decode batch until every request in it has its next input. Steps 5 and 6 draw when tokens arrive and when the engine is busy as an illustration, not a measurement: how often the talker waits depends on how busy the engine is.
 
 </details>
+
+</div>

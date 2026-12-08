@@ -198,7 +198,7 @@
             <text x="18" y="330" class="pt">·</text><text x="28" y="330" class="legend">a VAD hears only whether someone is speaking: a pause ends the turn, and “mm-hm” stops the reply</text>
             <text x="18" y="347" class="pt">·</text><text x="28" y="347" class="legend">a full-duplex model hears the words while it speaks, and decides from them whether to listen or speak</text>
           </g>
-          <text x={W / 2} y={H - 26} text-anchor="middle" class="footnote">amber: the listener · blue: the model · grey: the {VAD_MS} ms of silence the VAD waits for · red: a reply stopped · times illustrative</text>
+          <text x={W / 2} y={H - 26} text-anchor="middle" class="footnote">amber: the listener · blue: the model · grey: the {VAD_MS} ms of silence the VAD waits for · red: a reply stopped · times are examples</text>
           <text x={W / 2} y={H - 10} text-anchor="middle" class="footnote">SGLang-Omni serves Qwen3-Omni turn-based with a Silero VAD in front; MiniCPM-o 4.5 decides every 1 s, PersonaPlex every 80 ms</text>
         </g>
       {/if}
@@ -486,7 +486,7 @@
             <text x="18" y="335" class="pt">·</text><text x="28" y="335" class="legend">after about {Math.round(REJECT_S / 60)} minutes, {MAX_WAITING_S} s of audio is waiting, the most the server holds, and it rejects new audio</text>
           </g>
           <text x={W / 2} y={H - 26} text-anchor="middle" class="footnote">light amber: audio being said or already sent in · solid amber: a unit still waiting · dark: a unit in the four stages</text>
-          <text x={W / 2} y={H - 10} text-anchor="middle" class="footnote">times illustrative · SGLang-Omni: the realtime session's pump (serve/realtime/runtime.py), then the coordinator's (Ch. {CH_BETWEEN} Step 10)</text>
+          <text x={W / 2} y={H - 10} text-anchor="middle" class="footnote">times are examples · SGLang-Omni: the realtime session's pump (serve/realtime/runtime.py), then the coordinator's (Ch. {CH_BETWEEN} Step 10)</text>
         </g>
       {/if}
 

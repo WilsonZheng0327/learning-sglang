@@ -110,6 +110,19 @@ const image = new URL(`${base}/og.png`, Astro.site);
             </nav>
           </header>
           <slot />
+          <script is:inline>
+            // An open note floats over the stage: a click outside it or Escape closes it, and the arrow keys stay off the stage.
+            addEventListener('click', (e) => {
+              const open = document.querySelector('.stage details[open]');
+              if (open && !open.contains(e.target)) { open.open = false; e.preventDefault(); e.stopPropagation(); }
+            }, true);
+            addEventListener('keydown', (e) => {
+              const open = document.querySelector('.stage details[open]');
+              if (!open) return;
+              if (e.key === 'Escape') open.open = false;
+              else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') e.stopPropagation();
+            }, true);
+          </script>
         </main>
       ) : (
         <main class="home"><slot /></main>

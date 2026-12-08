@@ -36,10 +36,12 @@
   // to a row of their own). After a move forward the new parts appear one by one; before a move back they fade first.
   const LEVEL: Record<Scene, number> = { question: 0, three: 0, missing: 1, pipeline: 2, vad: 2, dialog: 2, tts: 2, turn: 2 };
   const PARTS = 7, PART_MS = 1000, ADD_MS = 1000, DETAILS = 4, DETAIL_MS = 1000, MOVE_MS = 650;
-  let shown = $state(PARTS);   // steps 1–2: the parts shown so far
+  let shown = $state(0);       // steps 1–2: the parts shown so far; 0 until hydrated, so a fresh load does not flash
   let added = $state(0);       // step 3: the added pieces shown so far
   let detail = $state(0);      // step 4: the edges shown so far, in the order a turn uses them
-  let own = $state(0);         // steps 5 on: a picture of its own, its parts shown so far
+  let own = $state({ scene: '' as Scene | '', n: 0 });   // steps 5 on: a picture of its own, its parts shown so far
+  // kept with its scene: the effect runs after the new step is drawn, so a bare count would flash the old step's parts
+  const ownN = $derived(own.scene === cur.scene ? own.n : 0);
   const OWN_PARTS: Partial<Record<Scene, number>> = { vad: 5, dialog: 5, tts: 5, turn: 8 }, OWN_MS = 1000;
   const ownStep = $derived(OWN_PARTS[cur.scene] !== undefined);
   const pos = new Tween(0, { duration: (a, b) => MOVE_MS * Math.abs(b - a), easing: cubicInOut });
@@ -58,17 +60,17 @@
     shown = PARTS;
     added = target >= 2 ? 3 : 0;
     detail = 0;
-    own = 0;
+    own = { scene: sc, n: 0 };
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       move({ duration: 0 });
       added = target >= 1 ? 3 : 0;
       detail = target >= 2 ? DETAILS : 0;
-      own = OWN_PARTS[sc] ?? 0;
+      own = { scene: sc, n: OWN_PARTS[sc] ?? 0 };
     } else if (OWN_PARTS[sc] !== undefined) {
-      // a picture of its own: steps 1–4's fade out (their layout parked at step 4's), then its parts come in
+      // a picture of its own: steps 1–4's fade out (their layout parked at step 4's) as its parts come in
       move({ duration: 0 });
       detail = DETAILS;
-      oneByOne(OWN_PARTS[sc]!, from === undefined ? 150 : 450, OWN_MS, (k) => (own = k));
+      oneByOne(OWN_PARTS[sc]!, 150, OWN_MS, (k) => (own = { scene: sc, n: k }));
     } else if (from === undefined) {
       move({ duration: 0 });
       if (target === 0) { shown = 0; oneByOne(PARTS, 150, PART_MS, (k) => (shown = k)); }
@@ -193,7 +195,7 @@
   const scx = (k: number) => SX[k].x + SX[k].w / 2;
   const RY = 74, PY = 138, PH = 34, PW = 146, TY = 200, TH = 32, OY = 254, OH = 22;
 
-  // step 8: one turn on one time axis, a row per node; times illustrative except the measured first sound
+  // step 8: one turn on one time axis, a row per node; times are examples except the measured first sound
   const PLAY_AT = CASCADE_REPLY_AT_MS;   // the reply's first sound plays
   const TEXT_AT = CASCADE_TEXT_AT_MS, S1_AT = CASCADE_SENTENCE1_AT_MS, WRITTEN_AT = CASCADE_WRITTEN_AT_MS;   // asr's text; llm's sentence 1, then all 3
   const REPLY_MS = CASCADE_REPLY_SENTENCE_END_MS[CASCADE_REPLY_SENTENCE_END_MS.length - 1];
@@ -224,9 +226,9 @@
       </defs>
 
       {#snippet vadStep()}
-        <g in:fade={{ duration: 250, delay: 200 }} out:fade={{ duration: 200 }}>
+        <g transition:fade={{ duration: 250 }}>
           <!-- 1: the time axis and the question, then silence -->
-          <g style:opacity={own >= 1 ? 1 : 0} style="transition: opacity 300ms">
+          <g style:opacity={ownN >= 1 ? 1 : 0} style="transition: opacity 300ms">
             <line x1={TX0} y1={AY} x2={TX1} y2={AY} stroke="var(--faint)" />
             {#each TICKS as sec}
               <line x1={tx(sec * 1000)} y1={AY} x2={tx(sec * 1000)} y2={AY + 4} stroke="var(--faint)" />
@@ -240,13 +242,13 @@
             <text x={(tx(Q.fromMs) + tx(Q.toMs)) / 2} y={LY - 22} text-anchor="middle" class="tag strong">“{Q.text}”</text>
           </g>
           <!-- 2: asr holds the last 2 s while no question is open -->
-          <g style:opacity={own >= 2 ? 1 : 0} style="transition: opacity 300ms">
+          <g style:opacity={ownN >= 2 ? 1 : 0} style="transition: opacity 300ms">
             <text x="16" y={(HY + CY + 20) / 2 + 4} class="rowlabel">asr</text>
             <rect x={tx(HELD_FROM)} y={HY} width={tx(Q.fromMs) - tx(HELD_FROM)} height="16" rx="3" fill="var(--panel)" stroke="var(--faint)" />
             <text x={(tx(HELD_FROM) + tx(Q.fromMs)) / 2} y={HY + 11.5} text-anchor="middle" class="tag">holds the last {ASR_LOOKBACK_MS / 1000} s of audio</text>
           </g>
           <!-- 3: vad's start, sent as speech begins, dated earlier -->
-          <g style:opacity={own >= 3 ? 1 : 0} style="transition: opacity 300ms">
+          <g style:opacity={ownN >= 3 ? 1 : 0} style="transition: opacity 300ms">
             <text x="16" y={VY + 4} class="rowlabel">vad</text>
             <circle cx={tx(Q.fromMs)} cy={VY} r="4" fill="var(--fg)" />
             <text x={tx(Q.fromMs) + 9} y={VY - 10} class="tag strong">speech started,</text>
@@ -256,7 +258,7 @@
             <line x1={tx(STARTED_AT)} y1={VY + 19} x2={tx(STARTED_AT)} y2={CY} stroke="var(--faint)" stroke-dasharray="2 3" />
           </g>
           <!-- 4: 800 ms of silence, vad's stop, and the stretch asr cuts out -->
-          <g style:opacity={own >= 4 ? 1 : 0} style="transition: opacity 300ms">
+          <g style:opacity={ownN >= 4 ? 1 : 0} style="transition: opacity 300ms">
             <path d="M {tx(Q.toMs)} {LY + 16} v 4 H {tx(STOPPED_AT)} v -4" fill="none" stroke="var(--fg)" stroke-width="1" />
             <text x={(tx(Q.toMs) + tx(STOPPED_AT)) / 2} y={LY + 32} text-anchor="middle" class="tag">{VAD_SILENCE_MS} ms of silence</text>
             <circle cx={tx(STOPPED_AT)} cy={VY} r="4" fill="var(--fg)" />
@@ -267,7 +269,7 @@
             <text x={(tx(STARTED_AT) + tx(STOPPED_AT)) / 2} y={CY + 14} text-anchor="middle" class="tag strong">the question, {fmtS(STARTED_AT)} to {fmtS(STOPPED_AT)}</text>
           </g>
           <!-- 5: sent whole, one request, and the text back -->
-          <g style:opacity={own >= 5 ? 1 : 0} style="transition: opacity 300ms">
+          <g style:opacity={ownN >= 5 ? 1 : 0} style="transition: opacity 300ms">
             <line x1={tx(STOPPED_AT)} y1={CY + 22} x2={tx(STOPPED_AT)} y2={SVR.y - 3} stroke={LIS} stroke-width="1.5" marker-end="url(#sc-arrow-gen)" />
             <text x={tx(STOPPED_AT) - 8} y={CY + 42} text-anchor="end" class="tag">at {fmtS(STOPPED_AT)}, the whole stretch in one request</text>
             <rect x={SVR.x} y={SVR.y} width={SVR.w} height={SVR.h} rx="8" fill="white" stroke="var(--fg)" stroke-width="1.4" />
@@ -282,9 +284,9 @@
       {/snippet}
 
       {#snippet ttsStep()}
-        <g in:fade={{ duration: 250, delay: 200 }} out:fade={{ duration: 200 }}>
+        <g transition:fade={{ duration: 250 }}>
           <!-- 1: the reply as the text model writes it -->
-          <g style:opacity={own >= 1 ? 1 : 0} style="transition: opacity 300ms">
+          <g style:opacity={ownN >= 1 ? 1 : 0} style="transition: opacity 300ms">
             <text x="16" y={RY + 12} class="rowlabel">llm</text>
             <text x="16" y={RY + 25} class="tag">writes the reply</text>
             {#each SENTENCES as sen, k}
@@ -297,7 +299,7 @@
           <!-- 2–4: one sentence each: once it ends (or once the sound before it is in), one request, its sound back -->
           {#each SENTENCES as sen, k}
             {@const cx = scx(k)}
-            <g style:opacity={own >= k + 2 ? 1 : 0} style="transition: opacity 300ms">
+            <g style:opacity={ownN >= k + 2 ? 1 : 0} style="transition: opacity 300ms">
               <line x1={cx} y1={RY + 28} x2={cx} y2={PY - 3} stroke="var(--fg)" stroke-width="1.4" marker-end="url(#sc-arrow-fg)" />
               <rect x={cx - PW / 2} y={PY} width={PW} height={PH} rx="8" fill={ADD_SOFT} stroke={ADD} stroke-width="1.4" />
               <text x={cx} y={PY + 14} text-anchor="middle" class="tag strong">request {k + 1}</text>
@@ -316,14 +318,14 @@
               {/if}
             </g>
           {/each}
-          <g style:opacity={own >= 2 ? 1 : 0} style="transition: opacity 300ms">
+          <g style:opacity={ownN >= 2 ? 1 : 0} style="transition: opacity 300ms">
             <rect x={SX[0].x} y={TY} width={SX[SX.length - 1].x + SX[SX.length - 1].w - SX[0].x} height={TH} rx="8" fill="white" stroke="var(--fg)" stroke-width="1.4" />
             <text x={(SX[0].x + SX[SX.length - 1].x + SX[SX.length - 1].w) / 2} y={TY + 20} text-anchor="middle" class="tag"><tspan class="strong">TTS server</tspan> · {CASCADE.tts.model} · sends sound back as it makes it</text>
             <text x="18" y={OY + OH + 46} class="pt">·</text>
             <text x="28" y={OY + OH + 46} class="legend">request 1 goes out once sentence 1 ends, after {WORDS[0]} of the reply's {WORDS.reduce((a, b) => a + b, 0)} words</text>
           </g>
           <!-- 5: turn.done once the last sound is out -->
-          <g style:opacity={own >= 5 ? 1 : 0} style="transition: opacity 300ms">
+          <g style:opacity={ownN >= 5 ? 1 : 0} style="transition: opacity 300ms">
             <text x="18" y={OY + OH + 62} class="pt">·</text>
             <text x="28" y={OY + OH + 62} class="legend">after sound {SENTENCES.length}, tts sends <tspan class="strong">turn.done</tspan>, which reaches dialog once the reply has played</text>
           </g>
@@ -338,9 +340,9 @@
       {/snippet}
 
       {#snippet turnStep()}
-        <g in:fade={{ duration: 250, delay: 200 }} out:fade={{ duration: 200 }}>
+        <g transition:fade={{ duration: 250 }}>
           <!-- 1: a row per node on one time axis, and the question -->
-          <g style:opacity={own >= 1 ? 1 : 0} style="transition: opacity 300ms">
+          <g style:opacity={ownN >= 1 ? 1 : 0} style="transition: opacity 300ms">
             {#each ROWS as r, i}
               <text x="16" y={ry(i) + 4} class="rowlabel">{r}</text>
             {/each}
@@ -353,30 +355,30 @@
             <text x={ex(Q.toMs) + 8} y={ry(0) + 4} class="tag">“{Q.text}”</text>
           </g>
           <!-- 2: vad's two signals -->
-          <g style:opacity={own >= 2 ? 1 : 0} style="transition: opacity 300ms">
+          <g style:opacity={ownN >= 2 ? 1 : 0} style="transition: opacity 300ms">
             {#each [{ t: Q.fromMs, label: 'speech started' }, { t: STOPPED_AT, label: `speech stopped, after ${VAD_SILENCE_MS} ms of silence` }] as m}
               <line x1={ex(m.t)} y1={ry(1) - 8} x2={ex(m.t)} y2={ry(1) + 8} stroke={ADD} stroke-width="2.5" />
               <text x={ex(m.t) + 6} y={ry(1) + 4} class="tag">{m.label}</text>
             {/each}
           </g>
           <!-- 3: asr's text, and dialog sending the list -->
-          <g style:opacity={own >= 3 ? 1 : 0} style="transition: opacity 300ms">
+          <g style:opacity={ownN >= 3 ? 1 : 0} style="transition: opacity 300ms">
             <rect x={ex(STOPPED_AT)} y={ry(2) - BAR / 2} width={ex(TEXT_AT) - ex(STOPPED_AT)} height={BAR} rx="2" fill={ADD} />
             <text x={ex(TEXT_AT) + 6} y={ry(2) + 4} class="tag">the question's text</text>
             <circle cx={ex(TEXT_AT)} cy={ry(3)} r="4" fill={ADD} />
             <text x={ex(TEXT_AT) + 8} y={ry(3) + 4} class="tag">adds it to the list and sends the list</text>
           </g>
           <!-- 4: the text model writes the reply -->
-          <g style:opacity={own >= 4 ? 1 : 0} style="transition: opacity 300ms">
+          <g style:opacity={ownN >= 4 ? 1 : 0} style="transition: opacity 300ms">
             <rect x={ex(TEXT_AT)} y={ry(4) - BAR / 2} width={ex(WRITTEN_AT) - ex(TEXT_AT)} height={BAR} rx="3" fill="var(--accent-soft)" stroke={MOD} />
             <text x={ex(WRITTEN_AT) + 6} y={ry(4) + 4} class="tag">writes the reply, {SENTENCES.length} sentences</text>
           </g>
           <!-- 5: tts makes each sentence's sound -->
-          <g style:opacity={own >= 5 ? 1 : 0} style="transition: opacity 300ms">
+          <g style:opacity={ownN >= 5 ? 1 : 0} style="transition: opacity 300ms">
             {@render segs(MAKE, ry(5))}
           </g>
           <!-- 6: the server sends it, the listener hears it -->
-          <g style:opacity={own >= 6 ? 1 : 0} style="transition: opacity 300ms">
+          <g style:opacity={ownN >= 6 ? 1 : 0} style="transition: opacity 300ms">
             {#each SENT as sg, k}
               {#each Array.from({ length: Math.floor((sg.to - sg.from) / OUTPUT_SLICE_MS) }) as _, j}
                 {#if !(k && j === 0)}<!-- a sentence's first slice left out, so the sentences stand apart -->
@@ -393,14 +395,14 @@
             <text x={(ex(Q.toMs) + ex(PLAY_AT)) / 2} y={ry(7) - 5} text-anchor="middle" class="tag strong">{fmtS(PLAY_AT - Q.toMs)}</text>
           </g>
           <!-- 7: the server's lead -->
-          <g style:opacity={own >= 7 ? 1 : 0} style="transition: opacity 300ms">
+          <g style:opacity={ownN >= 7 ? 1 : 0} style="transition: opacity 300ms">
             <line x1={ex(PLAY_END - OUTPUT_LEAD_MS) + 3} y1={ry(6)} x2={ex(PLAY_END)} y2={ry(6)} stroke="var(--fg)" stroke-width="1.2" stroke-dasharray="3 2" />
             <line x1={ex(PLAY_END)} y1={ry(6) - 4} x2={ex(PLAY_END)} y2={ry(6) + 4} stroke="var(--fg)" stroke-width="1.2" />
             <text x={ex(PLAY_END - OUTPUT_LEAD_MS / 2)} y={ry(6) - 6} text-anchor="middle" class="tag strong">{OUTPUT_LEAD_MS / 1000} s ahead</text>
             <text x="16" y="340" class="legend">the server sends {OUTPUT_SLICE_MS} ms at a time, so the listener's device never holds more than {OUTPUT_LEAD_MS / 1000} s it has not played</text>
           </g>
           <!-- 8: turn.done, held until the reply has played -->
-          <g style:opacity={own >= 8 ? 1 : 0} style="transition: opacity 300ms">
+          <g style:opacity={ownN >= 8 ? 1 : 0} style="transition: opacity 300ms">
             <rect x={ex(MADE_AT) + 4} y={ry(5) - 8} width="54" height="16" rx="8" fill={ADD_SOFT} stroke={ADD} />
             <text x={ex(MADE_AT) + 31} y={ry(5) + 4} text-anchor="middle" class="tag">turn.done</text>
             <path d="M {ex(MADE_AT) + 59} {ry(5)} H {ex(PLAY_END)} V {ry(3) + 6}" fill="none" stroke="var(--fg)" stroke-width="1.2" stroke-dasharray="3 2" marker-end="url(#sc-arrow-fg)" />
@@ -411,25 +413,25 @@
       {/snippet}
 
       {#snippet dialogStep()}
-        <g in:fade={{ duration: 250, delay: 200 }} out:fade={{ duration: 200 }}>
+        <g transition:fade={{ duration: 250 }}>
           <!-- 1: the list as it stands before turn 3 -->
-          <g style:opacity={own >= 1 ? 1 : 0} style="transition: opacity 300ms">
+          <g style:opacity={ownN >= 1 ? 1 : 0} style="transition: opacity 300ms">
             <rect x="12" y="56" width={PANEL_R - 12} height={ly(6) + LH + 12 - 56} rx="10" fill={ADD_SOFT} stroke={ADD} stroke-width="1.4" />
             <text x={LX} y="76" class="mono strong">dialog</text>
             <text x={LX + 50} y="76" class="tag">the conversation so far, as a list</text>
           </g>
           {#each LIST as m, k}
-            <g style:opacity={own >= (m.part ?? 1) ? 1 : 0} style="transition: opacity 300ms">
-              <rect x={LX} y={ly(k)} width={LW} height={LH} rx="5" fill={m.soft ?? 'white'} stroke={m.c ?? 'var(--line)'} stroke-dasharray={m.part === 4 && own < 5 ? '4 3' : undefined} />
+            <g style:opacity={ownN >= (m.part ?? 1) ? 1 : 0} style="transition: opacity 300ms">
+              <rect x={LX} y={ly(k)} width={LW} height={LH} rx="5" fill={m.soft ?? 'white'} stroke={m.c ?? 'var(--line)'} stroke-dasharray={m.part === 4 && ownN < 5 ? '4 3' : undefined} />
               <text x={LX + 8} y={ly(k) + 16} class="tag">{m.who}</text>
               <text x={LX + WHO_W} y={ly(k) + 16} class="tag strong">{m.part === undefined ? m.text : `“${m.text}”`}</text>
             </g>
           {/each}
-          <g style:opacity={own >= 2 ? 1 : 0} style="transition: opacity 300ms">
+          <g style:opacity={ownN >= 2 ? 1 : 0} style="transition: opacity 300ms">
             <text x={BRACKET_X + 12} y={ly(5) + 16} class="tag strong" style:fill={LIS}>from asr</text>
           </g>
           <!-- 3: all of it, every turn, through llm to the text model -->
-          <g style:opacity={own >= 3 ? 1 : 0} style="transition: opacity 300ms">
+          <g style:opacity={ownN >= 3 ? 1 : 0} style="transition: opacity 300ms">
             <path d="M {BRACKET_X} {SENT_TOP} h 6 V {SENT_BOT} h -6" fill="none" stroke="var(--fg)" stroke-width="1.2" />
             <line x1={BRACKET_X + 6} y1={SENT_MID} x2={LLM.x - 3} y2={SENT_MID} stroke="var(--fg)" stroke-width="1.4" marker-end="url(#sc-arrow-fg)" />
             <text x={BRACKET_X + 12} y={SENT_TOP + 10} class="tag">all of it, every turn</text>
@@ -445,12 +447,12 @@
             <text x={CHAT.x + CHAT.w} y={CHAT.y + CHAT.h + 30} text-anchor="end" class="tag">all but the question (Ch. 8 Step 6)</text>
           </g>
           <!-- 4: the reply streams back into the list -->
-          <g style:opacity={own >= 4 ? 1 : 0} style="transition: opacity 300ms">
+          <g style:opacity={ownN >= 4 ? 1 : 0} style="transition: opacity 300ms">
             <path d="M {LLM.x + 20} {LLM.y + LLM.h + 2} V {REPLY_Y} H {LX + LW + 3}" fill="none" stroke={MOD} stroke-width="1.4" marker-end="url(#sc-arrow-mod)" />
             <text x={LLM.x + 26} y={REPLY_Y - 6} class="tag">the reply, as it streams in</text>
           </g>
           <!-- 5: turn.done keeps it -->
-          <g style:opacity={own >= 5 ? 1 : 0} style="transition: opacity 300ms">
+          <g style:opacity={ownN >= 5 ? 1 : 0} style="transition: opacity 300ms">
             <text x="18" y={ly(6) + LH + 34} class="pt">·</text>
             <text x="28" y={ly(6) + LH + 34} class="legend"><tspan class="strong">turn.done</tspan> arrives from tts, so the reply stays in the list</text>
             <text x="18" y={ly(6) + LH + 50} class="pt">·</text>
@@ -459,9 +461,11 @@
         </g>
       {/snippet}
 
-      <text x="16" y="42" class="rowlabel">{({ question: 'the question · a spoken conversation without a full-duplex model', three: 'a cascade · three separate servers, joined by text', missing: 'what is missing · three pieces between the three servers', pipeline: "the pipeline · the profile's nodes and the model servers they call", vad: 'what the cascade adds · 1 of 3 · vad, where the question ends', dialog: 'what the cascade adds · 2 of 3 · dialog, the conversation', tts: 'what the cascade adds · 3 of 3 · tts, a sentence at a time', turn: 'one turn, end to end · from the question to turn.done' })[cur.scene]}</text>
+      {#key cur.scene}
+      <text x="16" y="42" class="rowlabel" transition:fade={{ duration: 250 }}>{({ question: 'the question · a spoken conversation without a full-duplex model', three: 'a cascade · three separate servers, joined by text', missing: 'what is missing · three pieces between the three servers', pipeline: "the pipeline · the profile's nodes and the model servers they call", vad: 'what the cascade adds · 1 of 3 · vad, where the question ends', dialog: 'what the cascade adds · 2 of 3 · dialog, the conversation', tts: 'what the cascade adds · 3 of 3 · tts, a sentence at a time', turn: 'one turn, end to end · from the question to turn.done' })[cur.scene]}</text>
+      {/key}
       {#if !ownStep}
-      <g in:fade={{ duration: 250, delay: 200 }} out:fade={{ duration: 200 }}>
+      <g transition:fade={{ duration: 250 }}>
       <!-- the sound: the listener's question in (part 0), the answer out (part 6) -->
       {#each WAVES as w}
         {@const px = lerp(w.x2, w.x3, s)}
@@ -616,13 +620,13 @@
       {:else if cur.scene === 'tts'}
         <text x={W / 2} y={H - 26} text-anchor="middle" class="footnote">a sentence over {MAX_SENTENCE_WORDS} words is cut in two, at a comma where it can be</text>
       {:else if cur.scene === 'dialog'}
-        <text x={W / 2} y={H - 26} text-anchor="middle" class="footnote">turns 1 and 2 illustrative; the profile's system prompt is longer</text>
+        <text x={W / 2} y={H - 26} text-anchor="middle" class="footnote">turns 1 and 2 are examples; the profile's system prompt is longer</text>
       {:else if cur.scene === 'turn'}
-        <text x={W / 2} y={H - 26} text-anchor="middle" class="footnote">times illustrative, except the first sound: SGLang-Omni measured a median {(CASCADE_FIRST_SOUND_MS / 1000).toFixed(2)} s (Qwen3.8-27B, two H200s)</text>
+        <text x={W / 2} y={H - 26} text-anchor="middle" class="footnote">times are examples, except the first sound: SGLang-Omni measured a median {(CASCADE_FIRST_SOUND_MS / 1000).toFixed(2)} s (Qwen3.8-27B, two H200s)</text>
       {:else if cur.scene === 'vad'}
         <text x={W / 2} y={H - 26} text-anchor="middle" class="footnote">{VAD_SILENCE_MS} ms, not 500: at 500 ms a pause after a comma often split one question into two turns</text>
       {:else}
-        <text x={W / 2} y={H - 26} text-anchor="middle" class="footnote">amber: the listener's speech · blue: the model's{cur.scene === 'missing' ? '' : ' · conversation illustrative'}</text>
+        <text x={W / 2} y={H - 26} text-anchor="middle" class="footnote">amber: the listener's speech · blue: the model's{cur.scene === 'missing' ? '' : ' · the conversation is an example'}</text>
       {/if}
       {#if cur.scene === 'dialog'}
         <text x={W / 2} y={H - 10} text-anchor="middle" class="footnote">dialog never shortens the list; once the next turn might not fit in {MAX_HISTORY_CHARS.toLocaleString('en-US')} characters, the session ends</text>

@@ -28,4 +28,4 @@ Read it to check wording and numbers across chapters without opening the compone
 | 20 | [Streaming audio decode](20-streaming-audio.md) | 6 |
 | 21 | [Full duplex](21-full-duplex.md) | 8 |
 | 22 | [The streaming cascade](22-streaming-cascade.md) | 8 |
-| 23 | [Interruption](23-interruption.md) | 10 |
+| 23 | [Interruption](23-interruption.md) | 11 |
