@@ -5,6 +5,7 @@ import { site } from '../site';
 import HomeLoop from '../components/home/HomeLoop.svelte';
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const ready = chapters.filter((c) => c.ready).length;
+const planned = chapters.filter((c) => !c.ready);
 const pad = (n: number) => String(n).padStart(2, '0');
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
 // what the progress script needs about each written chapter
@@ -13,7 +14,7 @@ const READY = chapters.map((c, i) => ({ slug: c.slug, n: i + 1, title: c.title, 
 <Chapter title={site.name}>
   <section class="hero">
     <div class="intro">
-      <p class="kicker">an illustrated guide · {ready} of {chapters.length} chapters</p>
+      <p class="kicker">an illustrated guide · {ready} chapters so far</p>
       <h1>{site.name}</h1>
       <p class="sub">{site.tagline}</p>
       <p class="by">Written and drawn by <a href={site.author.url}>{site.author.name}</a>.</p>
@@ -33,7 +34,7 @@ const READY = chapters.map((c, i) => ({ slug: c.slug, n: i + 1, title: c.title, 
     </figure>
   </section>
 
-  {parts.map((p, k) => (
+  {parts.filter((p) => chapters.some((c) => c.ready && c.part === p.id)).map((p, k) => (
     <section class="toc">
       <header>
         <p class="pnum">Part {ROMAN[k]}</p>
@@ -42,16 +43,24 @@ const READY = chapters.map((c, i) => ({ slug: c.slug, n: i + 1, title: c.title, 
         <div class="pprog" hidden><span class="pbar"><span></span></span><span class="ptext"></span></div>
       </header>
       <ol>
-        {chapters.map((c, i) => c.part === p.id && (
+        {chapters.map((c, i) => c.part === p.id && c.ready && (
           <li data-slug={c.slug}>
-            {c.ready
-              ? <a href={`${base}/ch/${c.slug}/`}><span class="n">{pad(i + 1)}</span><span class="t" style={`view-transition-name: t-${c.slug}`}>{c.title}</span><span class="h">{c.hook}</span><span class="mark"></span></a>
-              : <span class="dim"><span class="n">{pad(i + 1)}</span><span class="t">{c.title}</span><span class="h">{c.hook}</span><em>soon</em></span>}
+            <a href={`${base}/ch/${c.slug}/`}><span class="n">{pad(i + 1)}</span><span class="t" style={`view-transition-name: t-${c.slug}`}>{c.title}</span><span class="h">{c.hook}</span><span class="mark"></span></a>
           </li>
         ))}
       </ol>
     </section>
   ))}
+
+  <!-- chapters not written yet: folded, unnumbered and in no part, since where each goes is not settled -->
+  {planned.length > 0 && (
+    <details class="planned">
+      <summary>Planned: {planned.length} more chapters, order not settled</summary>
+      <ul>
+        {planned.map((c) => <li><span class="t">{c.title}</span><span class="h">{c.hook}</span></li>)}
+      </ul>
+    </details>
+  )}
 
   <footer class="foot">
     <span>Numbers throughout are for Llama-3-8B in bf16 on one H100 unless a chapter says otherwise.</span>

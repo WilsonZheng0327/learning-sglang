@@ -25,6 +25,7 @@ const pageTitle = chapter ? `${title} · ${site.name}` : site.name;
 const description = chapter ? `Chapter ${idx + 1} of ${site.name}. ${hook ?? ''}`.trim() : `${site.tagline} An illustrated guide, one picture per chapter.`;
 const pageUrl = new URL(Astro.url.pathname, Astro.site);
 const image = new URL(`${base}/og.png`, Astro.site);
+const planned = chapters.filter((c) => !c.ready);
 ---
 <html lang="en">
   <head>
@@ -66,20 +67,25 @@ const image = new URL(`${base}/og.png`, Astro.site);
         </div>
         <div class="navbody" id="navbody">
         <p class="tagline">{site.tagline}</p>
-        {parts.map((p) => (
+        {parts.filter((p) => chapters.some((c) => c.ready && c.part === p.id)).map((p) => (
           <div class="part">
             <div class="part-title">{p.title}</div>
             <ol>
-              {chapters.map((c, i) => c.part === p.id && (
-                <li class:list={[{ current: c.slug === slug, soon: !c.ready }]} data-slug={c.slug}>
-                  {c.ready
-                    ? <a href={`${base}/ch/${c.slug}/`}><span class="n">{pad(i + 1)}</span>{c.title}</a>
-                    : <span><span class="n">{pad(i + 1)}</span>{c.title}</span>}
+              {chapters.map((c, i) => c.part === p.id && c.ready && (
+                <li class:list={[{ current: c.slug === slug }]} data-slug={c.slug}>
+                  <a href={`${base}/ch/${c.slug}/`}><span class="n">{pad(i + 1)}</span>{c.title}</a>
                 </li>
               ))}
             </ol>
           </div>
         ))}
+        {/* chapters not written yet: folded and unnumbered, since where each goes is not settled */}
+        {planned.length > 0 && (
+          <details class="planned">
+            <summary>Planned · {planned.length}</summary>
+            <ul>{planned.map((c) => <li>{c.title}</li>)}</ul>
+          </details>
+        )}
         <div class="hints"><kbd>←</kbd> <kbd>→</kbd> step</div>
         <p class="byline">by <a href={site.author.url}>{site.author.name}</a></p>
         <a class="repo" href={site.repo} target="_blank" rel="noopener">
@@ -121,7 +127,7 @@ const image = new URL(`${base}/og.png`, Astro.site);
             </div>
             <nav class="chapter-nav" aria-label="chapters">
               {prev && (prev.ready ? <a href={`${base}/ch/${prev.slug}/`}>← {prev.title}</a> : <span>← {prev.title}</span>)}
-              {next && (next.ready ? <a href={`${base}/ch/${next.slug}/`}>{next.title} →</a> : <span>{next.title} <em>soon</em> →</span>)}
+              {next?.ready && <a href={`${base}/ch/${next.slug}/`}>{next.title} →</a>}
             </nav>
           </header>
           <slot />
