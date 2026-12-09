@@ -4,6 +4,7 @@
   import type { NavLink } from '../chapters';
   import Scrubber from './Scrubber.svelte';
   import type { Timeline } from './timeline.svelte';
+  import { recordStep } from '../progress';
   interface Props {
     step: number; total: number; caption: string; onchange: (s: number) => void;
     prev?: NavLink; next?: NavLink;   // neighbouring chapters: ← on the first step and → on the last go there
@@ -33,6 +34,8 @@
 
   // ← on a chapter's first step opens the previous chapter at its last step (?step=last); each viz reads only numbers
   $effect(() => { if (new URLSearchParams(location.search).get('step') === 'last') onchange(total - 1); });
+  // remember how far the reader got (src/progress.ts), for the front page and the sidebar
+  $effect(() => { const slug = location.pathname.match(/\/ch\/([^/]+)\/?$/)?.[1]; if (slug) recordStep(slug, step, total); });
 </script>
 
 <svelte:window onkeydown={onkey} />

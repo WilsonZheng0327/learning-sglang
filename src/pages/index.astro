@@ -7,6 +7,8 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const ready = chapters.filter((c) => c.ready).length;
 const pad = (n: number) => String(n).padStart(2, '0');
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
+// what the progress script needs about each written chapter
+const READY = chapters.map((c, i) => ({ slug: c.slug, n: i + 1, title: c.title, href: `${base}/ch/${c.slug}/`, ready: c.ready })).filter((c) => c.ready);
 ---
 <Chapter title={site.name}>
   <section class="hero">
@@ -16,12 +18,14 @@ const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
       <p class="sub">{site.tagline}</p>
       <p class="by">Written and drawn by <a href={site.author.url}>{site.author.name}</a>.</p>
       <div class="cta">
-        <a class="start" href={`${base}/ch/${chapters[0].slug}/`}>Start at chapter 1 →</a>
+        <a class="start continue" hidden>Continue →</a>
+        <a class="start first" href={`${base}/ch/${chapters[0].slug}/`}>Start at chapter 1 →</a>
         <a class="star" href={site.repo} target="_blank" rel="noopener">
           <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
           Star on GitHub
         </a>
       </div>
+      <p class="mine" hidden><span class="count"></span> · <a href={`${base}/ch/${chapters[0].slug}/`}>Start at chapter 1</a> · <button type="button" class="reset">Reset progress</button></p>
     </div>
     <figure class="demo">
       <HomeLoop client:load />
@@ -35,12 +39,13 @@ const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
         <p class="pnum">Part {ROMAN[k]}</p>
         <h2>{p.title}</h2>
         <p class="blurb">{p.blurb}</p>
+        <div class="pprog" hidden><span class="pbar"><span></span></span><span class="ptext"></span></div>
       </header>
       <ol>
         {chapters.map((c, i) => c.part === p.id && (
-          <li>
+          <li data-slug={c.slug}>
             {c.ready
-              ? <a href={`${base}/ch/${c.slug}/`}><span class="n">{pad(i + 1)}</span><span class="t" style={`view-transition-name: t-${c.slug}`}>{c.title}</span><span class="h">{c.hook}</span></a>
+              ? <a href={`${base}/ch/${c.slug}/`}><span class="n">{pad(i + 1)}</span><span class="t" style={`view-transition-name: t-${c.slug}`}>{c.title}</span><span class="h">{c.hook}</span><span class="mark"></span></a>
               : <span class="dim"><span class="n">{pad(i + 1)}</span><span class="t">{c.title}</span><span class="h">{c.hook}</span><em>soon</em></span>}
           </li>
         ))}
@@ -52,4 +57,54 @@ const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
     <span>Numbers throughout are for Llama-3-8B in bf16 on one H100 unless a chapter says otherwise.</span>
     <span>Built with Astro and Svelte · <a href={site.repo}>source</a></span>
   </footer>
+  <!-- this browser's reading progress (src/progress.ts writes it): a continue button, a mark per chapter, a bar per part.
+       Inline and at the end of the page, so it runs before the first paint and nothing pops in. -->
+  <script is:inline define:vars={{ READY, KEY: 'learning-sglang:progress' }}>
+    (() => {
+      let p = null;
+      try { p = JSON.parse(localStorage.getItem(KEY) || ''); } catch {}
+      if (!p || !p.ch || !Object.keys(p.ch).length) return;
+      const isRead = (slug) => { const c = p.ch[slug]; return !!c && c.max >= c.total - 1; };
+      const home = document.querySelector('.home');
+
+      // continue: the last step open (it takes the main button's place, and starting over moves to the line below), or, if that was a chapter's last step, the next chapter
+      let at = p.last && READY.findIndex((c) => c.slug === p.last.slug);
+      let step = p.last ? p.last.step : 0;
+      if (at >= 0 && p.ch[READY[at].slug] && step >= p.ch[READY[at].slug].total - 1) { at += 1; step = 0; }
+      const go = READY[at];
+      if (go) {
+        const a = home.querySelector('.continue');
+        a.href = go.href + (step ? `?step=${step + 1}` : '');
+        a.textContent = `Continue: ${go.n}. ${go.title}${step ? ` · step ${step + 1}` : ''} →`;
+        a.hidden = false;
+        home.querySelector('.cta').classList.add('resumed');
+      }
+
+      const read = READY.filter((c) => isRead(c.slug)).length;
+      const mine = home.querySelector('.mine');
+      mine.querySelector('.count').textContent = `${read} of ${READY.length} chapters read in this browser`;
+      mine.hidden = false;
+      mine.querySelector('.reset').addEventListener('click', () => {
+        if (!confirm('Forget which chapters you have read in this browser?')) return;
+        try { localStorage.removeItem(KEY); } catch {}
+        location.reload();
+      });
+
+      home.querySelectorAll('.toc').forEach((sec) => {
+        let n = 0, done = 0;
+        sec.querySelectorAll('li[data-slug]').forEach((li) => {
+          const c = p.ch[li.dataset.slug], mark = li.querySelector('.mark');
+          if (!mark) return;
+          n++;
+          if (isRead(li.dataset.slug)) { done++; li.classList.add('read'); mark.textContent = '✓'; mark.title = 'read'; }
+          else if (c) { li.classList.add('started'); mark.textContent = `${c.max + 1}/${c.total}`; mark.title = `read up to step ${c.max + 1} of ${c.total}`; }
+        });
+        if (!n) return;
+        const bar = sec.querySelector('.pprog');
+        bar.querySelector('.pbar > span').style.width = `${(done / n) * 100}%`;
+        bar.querySelector('.ptext').textContent = `${done} of ${n} read`;
+        bar.hidden = false;
+      });
+    })();
+  </script>
 </Chapter>

@@ -71,7 +71,7 @@ const image = new URL(`${base}/og.png`, Astro.site);
             <div class="part-title">{p.title}</div>
             <ol>
               {chapters.map((c, i) => c.part === p.id && (
-                <li class:list={[{ current: c.slug === slug, soon: !c.ready }]}>
+                <li class:list={[{ current: c.slug === slug, soon: !c.ready }]} data-slug={c.slug}>
                   {c.ready
                     ? <a href={`${base}/ch/${c.slug}/`}><span class="n">{pad(i + 1)}</span>{c.title}</a>
                     : <span><span class="n">{pad(i + 1)}</span>{c.title}</span>}
@@ -93,6 +93,11 @@ const image = new URL(`${base}/og.png`, Astro.site);
           const nav = document.querySelector('.sidebar');
           const menu = nav.querySelector('.menu');
           menu.addEventListener('click', () => menu.setAttribute('aria-expanded', String(nav.classList.toggle('open'))));
+          // chapters this browser has read to the end (src/progress.ts), marked before the first paint
+          try {
+            const ch = JSON.parse(localStorage.getItem('learning-sglang:progress') || '{}').ch || {};
+            nav.querySelectorAll('li[data-slug]').forEach((li) => { const c = ch[li.dataset.slug]; if (c && c.max >= c.total - 1) li.classList.add('read'); });
+          } catch {}
           // Keep the sidebar where the reader left it across page loads. Runs before first paint, so it never jumps.
           // Only where the sidebar is its own scroll box: on a phone it is not, and scrollIntoView would scroll the page.
           if (!matchMedia('(min-width: 901px)').matches) return;
