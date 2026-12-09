@@ -16,6 +16,8 @@
   const MIX_CHUNK = BALANCE - DECODERS;                          // what fits beside the decodes without stretching the step
   const WAITING = [1200, 2600, 800];                             // three prompts in the queue for the "batched" step
   const waitingTotal = WAITING.reduce((a, b) => a + b, 0);
+  const waitingMax = Math.max(...WAITING);
+  const BATCH_FOOT = `one compute-bound pass (${waitingTotal.toLocaleString()} × ${tComp(1).toFixed(3)} ms ≈ ${fmt(stepMs(waitingTotal))}) · bars compare prompt sizes; shorter prompts wait for the batch`;
 
   // ---- Timelines: 3 decode steps, then the newcomer(s), then 3 more --------------------------------
   type Mode = 'prefill-first' | 'batched' | 'chunked' | 'mixed';
@@ -65,7 +67,7 @@
     { scene: 'lists', caption: `The engine keeps two lists. <b>Waiting</b>: new requests that need a prefill. <b>Running</b>: conversations mid-answer that need one more token. Each step runs one batch, from one list.` },
     { scene: 'why', caption: `Same model, two shapes. Prefill: a few sequences, hundreds of tokens each, ragged. Decode: many sequences, one token each, every step. Two shapes, two batches; chapters ${CH_DISAGG} and ${CH_CUDA} show what that unlocks.` },
     { scene: 'timeline', mode: 'prefill-first', caption: `The default policy: if anyone is waiting, run a prefill batch first. The newcomer's first token comes in ${fmt(M['prefill-first'].ttft)}, but nobody decodes during those ${fmt(M['prefill-first'].ttft)}. An 8k-token prompt, the longest Llama-3-8B takes, freezes everyone for ${fmt(stepMs(8192))}.` },
-    { scene: 'timeline', mode: 'batched', caption: `It gets worse. Waiting prompts are batched into one prefill step, efficient for the GPU and awful for the decoders: three prompts, ${waitingTotal.toLocaleString()} tokens, one ${fmt(M.batched.ttft)} step. Every running conversation freezes for all of it.` },
+    { scene: 'timeline', mode: 'batched', caption: `It gets worse. Three waiting prompts run together in one batched prefill step, not one after another: ${waitingTotal.toLocaleString()} tokens, ${fmt(M.batched.ttft)}. Shorter prompts wait on the batch too, and every decoder freezes for all of it.`, foot: BATCH_FOOT },
     { scene: 'timeline', mode: 'chunked', caption: `Cap the prefill batch. Split prompts into chunks and alternate: a chunk, a decode step, a chunk, a decode step. The freeze is now one chunk long, whatever the prompt's size. The first token arrives a little later.`, foot: CHUNK_FOOT },
     { scene: 'timeline', mode: 'mixed', caption: `Once prefill comes in chunks, a chunk is small enough to ride inside a decode step, on compute the decodes leave idle. No freeze at all, first token in ${fmt(M.mixed.ttft)}. Sarathi-Serve's idea, vLLM v1's default, SGLang's mixed-chunk option.` },
     { scene: 'compare', caption: `Same GPU, same prompt, three policies. Prefill-first: fastest first token, worst freeze. Chunked: a bounded freeze. Mixed: none. The chunk size is the knob between the two clocks, and it belongs to the scheduler, not the model.`, foot: CHUNK_FOOT },
@@ -212,28 +214,40 @@
 
       <!-- Timeline: 64 decoders and the newcomer(s), time on the x axis -->
       {#if cur.scene === 'timeline'}
+        {@const batched = mode === 'batched'}
         {@const rowA = TL.y}
-        {@const rowN = TL.y + TL.gapY}
+        {@const rowN = batched ? TL.y + 50 : TL.y + TL.gapY}
+        {@const subH = 15}
+        {@const subGap = 3}
+        {@const rowNH = batched ? WAITING.length * subH + (WAITING.length - 1) * subGap : TL.rowH}
         {@const arrX = TL.x + met.arrival * TL.pxPerMs}
         {@const gx0 = TL.x + met.ws * TL.pxPerMs}
         {@const gx1 = TL.x + met.we * TL.pxPerMs - 2}
         {@const firstIdx = segs.findIndex((z) => z.first)}
-        {@const ly = rowN + TL.rowH + 66}
+        {@const stripY = batched ? rowN + rowNH + 11 : rowN + rowNH + 8}
+        {@const axisY = batched ? stripY + 22 : rowN + rowNH + 34}
+        {@const tickY = axisY + 13}
+        {@const ly = batched ? tickY + 19 : rowN + rowNH + 66}
         {@const fx = TL.x + (segX[firstIdx] + segs[firstIdx].ms) * TL.pxPerMs - 1}
         <g transition:fade={{ duration: 250 }}>
-          <text x="16" y={TL.y - 52} class="rowlabel">{DECODERS} users decoding · {mode === 'batched' ? `${WAITING.length} prompts waiting` : `a ${PROMPT.toLocaleString()}-token prompt arrives`}</text>
-          <text x="16" y={TL.y - 36} class="rowlabel strong">{mode === 'prefill-first' ? 'prefill first · the prompt gets its own step' : mode === 'batched' ? 'prefill first · three prompts in one prefill step' : mode === 'chunked' ? `chunked prefill, not mixed · chunk step, decode step, chunk step…` : `chunked prefill, mixed · every step carries a chunk and all the decodes`}</text>
-          <text x={TL.x - 10} y={rowN + TL.rowH + 18} text-anchor="end" class="rowlabel">step type</text>
-          <line x1={TL.x} y1={rowN + TL.rowH + 34} x2={TL.x + 104 * TL.pxPerMs} y2={rowN + TL.rowH + 34} stroke="var(--line)" />
+          <text x="16" y={TL.y - 52} class="rowlabel">{DECODERS} users decoding · {batched ? `${WAITING.length} prompts waiting` : `a ${PROMPT.toLocaleString()}-token prompt arrives`}</text>
+          <text x="16" y={TL.y - 36} class="rowlabel strong">{mode === 'prefill-first' ? 'prefill first · the prompt gets its own step' : batched ? `prefill first · ${WAITING.length} prompts in one parallel pass (${WAITING.map((p) => p.toLocaleString()).join(' + ')} = ${waitingTotal.toLocaleString()} tokens)` : mode === 'chunked' ? `chunked prefill, not mixed · chunk step, decode step, chunk step…` : `chunked prefill, mixed · every step carries a chunk and all the decodes`}</text>
+          <text x={TL.x - 10} y={stripY + 10} text-anchor="end" class="rowlabel">step type</text>
+          <line x1={TL.x} y1={axisY} x2={TL.x + 104 * TL.pxPerMs} y2={axisY} stroke="var(--line)" />
           {#each [0, 25, 50, 75, 100] as ms}
-            <text x={TL.x + ms * TL.pxPerMs} y={rowN + TL.rowH + 48} text-anchor="middle" class="tag">{ms} ms</text>
+            <text x={TL.x + ms * TL.pxPerMs} y={tickY} text-anchor="middle" class="tag">{ms} ms</text>
           {/each}
           <text x={TL.x - 10} y={rowA + 17} text-anchor="end" class="rowlabel">everyone else</text>
-          <text x={TL.x - 10} y={rowN + 17} text-anchor="end" class="rowlabel">{mode === 'batched' ? 'newcomers' : 'newcomer'}</text>
+          {#if batched}
+            {#each WAITING as _, ri}
+              <text x={TL.x - 10} y={rowN + ri * (subH + subGap) + 11} text-anchor="end" class="rowlabel">req {7 + ri}</text>
+            {/each}
+          {:else}
+            <text x={TL.x - 10} y={rowN + 17} text-anchor="end" class="rowlabel">newcomer</text>
+          {/if}
           {#each segs as s, i}
             {@const x = TL.x + segX[i] * TL.pxPerMs}
             {@const w = Math.max(3, s.ms * TL.pxPerMs - 2)}
-            {@const sy = rowN + TL.rowH + 8}
             <g in:fade={{ delay: i * 40, duration: 200 }}>
               {#if s.decode}
                 <rect {x} y={rowA} width={w} height={TL.rowH} rx="4" fill="var(--gen)" opacity={s.prefill > 0 ? 0.45 : 0.85} />
@@ -242,34 +256,69 @@
                 <rect {x} y={rowA} width={w} height={TL.rowH} rx="4" fill="#ece9e2" />
                 {#if w > 40}<text x={x + w / 2} y={rowA + 17} text-anchor="middle" class="tag">frozen</text>{/if}
               {/if}
-              {#if s.prefill > 0}
+              {#if s.prefill > 0 && batched}
+                {@const bx = x + 2}
+                {@const bw = Math.max(24, w - 4)}
+                <!-- one batched prefill pass: all three prompts start together, stacked in parallel -->
+                <rect {x} y={rowN - 3} width={w} height={rowNH + 6} rx="6" fill="var(--accent-soft)" fill-opacity="0.35" stroke="var(--accent)" stroke-dasharray="4 3" />
+                {#each WAITING as p, ri}
+                  {@const ry = rowN + ri * (subH + subGap)}
+                  {@const pw = Math.max(24, (p / waitingMax) * bw)}
+                  {@const isMax = p === waitingMax}
+                  {#if !isMax}
+                    <rect x={bx + 0.5} y={ry + 0.5} width={bw - 1} height={subH - 1} rx="3" fill="var(--accent-soft)" stroke="var(--accent)" stroke-opacity="0.45" />
+                    <text x={bx + pw + (bw - pw) / 2} y={ry + 11} text-anchor="middle" class="tag">waits for batch</text>
+                  {/if}
+                  <rect x={bx} y={ry} width={pw} height={subH} rx="3" fill="var(--accent)" opacity="0.9" />
+                  <text x={bx + pw / 2} y={ry + 11} text-anchor="middle" class="steplabel">{p.toLocaleString()} tokens{isMax ? ' · longest in batch' : ''}</text>
+                {/each}
+              {:else if s.prefill > 0}
                 <rect {x} y={rowN} width={w} height={TL.rowH} rx="4" fill="var(--accent)" opacity="0.9" />
                 {#if w > 22}<text x={x + w / 2} y={rowN + 17} text-anchor="middle" class="steplabel">{s.label}</text>{/if}
+              {:else if i > firstIdx && batched}
+                {#each WAITING as _, ri}
+                  {@const ry = rowN + ri * (subH + subGap)}
+                  <rect {x} y={ry} width={w} height={subH} rx="3" fill="var(--gen)" opacity="0.85" />
+                  <rect x={x + w - 4} y={ry} width="4" height={subH} rx="2" fill="var(--gen)" />
+                {/each}
               {:else if i > firstIdx}
                 <rect {x} y={rowN} width={w} height={TL.rowH} rx="4" fill="var(--gen)" opacity="0.85" />
                 <rect x={x + w - 5} y={rowN} width="5" height={TL.rowH} rx="2" fill="var(--gen)" />
               {/if}
               <!-- step type strip: what kind of batch this step was -->
               {#if s.prefill > 0 && s.decode}
-                <rect {x} y={sy} width={w} height="6" rx="1.5" fill="var(--accent)" />
-                <rect {x} y={sy + 6} width={w} height="6" rx="1.5" fill="var(--gen)" />
+                <rect {x} y={stripY} width={w} height="6" rx="1.5" fill="var(--accent)" />
+                <rect {x} y={stripY + 6} width={w} height="6" rx="1.5" fill="var(--gen)" />
               {:else if s.prefill > 0}
-                <rect {x} y={sy} width={w} height="12" rx="2" fill="var(--accent)" />
+                <rect {x} y={stripY} width={w} height="12" rx="2" fill="var(--accent)" />
               {:else}
-                <rect {x} y={sy} width={w} height="12" rx="2" fill="var(--gen)" opacity="0.85" />
+                <rect {x} y={stripY} width={w} height="12" rx="2" fill="var(--gen)" opacity="0.85" />
               {/if}
             </g>
           {/each}
           <g in:fade={{ delay: firstIdx * 40 + 100 }}>
-            <circle cx={fx} cy={rowN + TL.rowH / 2} r="6" fill="white" stroke="var(--fg)" stroke-width="2" />
-            <text x={fx} y={rowN - 8} text-anchor="middle" class="tag strong">first token</text>
+            {#if batched}
+              <line x1={fx} y1={rowN + subH / 2} x2={fx} y2={rowN + (WAITING.length - 1) * (subH + subGap) + subH / 2} stroke="var(--fg)" stroke-width="1.5" />
+              {#each WAITING as _, ri}
+                <circle cx={fx} cy={rowN + ri * (subH + subGap) + subH / 2} r="4" fill="white" stroke="var(--fg)" stroke-width="1.75" />
+              {/each}
+              <text x={fx} y={rowN - 10} text-anchor="middle" class="tag strong">first token · all 3 together</text>
+            {:else}
+              <circle cx={fx} cy={rowN + TL.rowH / 2} r="6" fill="white" stroke="var(--fg)" stroke-width="2" />
+              <text x={fx} y={rowN - 8} text-anchor="middle" class="tag strong">first token</text>
+            {/if}
           </g>
-          <line x1={arrX} y1={rowA - 14} x2={arrX} y2={rowN + TL.rowH + 36} stroke="var(--fg)" stroke-dasharray="3 3" />
-          <text x={arrX} y={rowN + TL.rowH + 48} text-anchor="middle" class="tag strong">{mode === 'batched' ? 'arrive' : 'arrives'}</text>
+          <line x1={arrX} y1={rowA - 14} x2={arrX} y2={axisY + 2} stroke="var(--fg)" stroke-dasharray="3 3" />
+          <text x={arrX} y={tickY} text-anchor="middle" class="tag strong">{batched ? 'arrive' : 'arrives'}</text>
           <g in:fade={{ delay: 300 }}>
             <rect x={TL.x} y={ly - 9} width="26" height="10" rx="2" fill="var(--accent)" /><text x={TL.x + 32} y={ly} class="tag">prefill batch</text>
-            <rect x={TL.x + 110} y={ly - 9} width="26" height="10" rx="2" fill="var(--gen)" opacity="0.85" /><text x={TL.x + 142} y={ly} class="tag">decode batch</text>
-            <rect x={TL.x + 230} y={ly - 9} width="26" height="5" rx="1.5" fill="var(--accent)" /><rect x={TL.x + 230} y={ly - 4} width="26" height="5" rx="1.5" fill="var(--gen)" /><text x={TL.x + 262} y={ly} class="tag">mixed batch: a chunk plus every decode, one forward pass</text>
+            {#if batched}
+              <rect x={TL.x + 110} y={ly - 9} width="26" height="10" rx="2" fill="var(--accent-soft)" stroke="var(--accent)" stroke-opacity="0.55" /><text x={TL.x + 142} y={ly} class="tag">waiting for batch to finish</text>
+              <rect x={TL.x + 292} y={ly - 9} width="26" height="10" rx="2" fill="var(--gen)" opacity="0.85" /><text x={TL.x + 324} y={ly} class="tag">decode batch</text>
+            {:else}
+              <rect x={TL.x + 110} y={ly - 9} width="26" height="10" rx="2" fill="var(--gen)" opacity="0.85" /><text x={TL.x + 142} y={ly} class="tag">decode batch</text>
+              <rect x={TL.x + 230} y={ly - 9} width="26" height="5" rx="1.5" fill="var(--accent)" /><rect x={TL.x + 230} y={ly - 4} width="26" height="5" rx="1.5" fill="var(--gen)" /><text x={TL.x + 262} y={ly} class="tag">mixed batch: a chunk plus every decode, one forward pass</text>
+            {/if}
           </g>
           {#if met.worst > 1.5 * tMem}
             <path d="M {gx0} {rowA - 6} V {rowA - 12} H {gx1} V {rowA - 6}" fill="none" stroke="var(--eos)" stroke-width="1.5" in:fade={{ delay: 500 }} />
