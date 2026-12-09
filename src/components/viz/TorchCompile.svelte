@@ -2,7 +2,7 @@
   import { untrack } from 'svelte';
   import { fade, fly } from 'svelte/transition';
   import StepControls from '../StepControls.svelte';
-  import LoopProgress from '../LoopProgress.svelte';
+  import { Timeline } from '../timeline.svelte';
   import { chapterNumber as chNum, chapters, type NavLink } from '../../chapters';
   import { D_MODEL as D, D_FF as F, LAYERS, BYTES, W_GB, BW, SMS } from '../../numbers';
   let { prev, next }: { prev?: NavLink; next?: NavLink } = $props();
@@ -51,23 +51,14 @@
   const cur = $derived(steps[step]);
   const W = 720, H = 400;
 
-  // within-step phases, looping, for the worth step: 0 the bars whole with the piece fusing removes in red, 1 that piece gone
-  let lap = $state(0), lapMs = $state(0);           // the looping step's laps, for LoopProgress
-  const nextLap = (ms: number) => untrack(() => { lapMs = ms; lap++; });   // untracked, so starting a lap does not re-run the effect
-  let phase = $state(0);
+  // the worth step: the bars whole with the piece fusing removes in red (phase 0), then that piece gone (phase 1)
+  const tl = new Timeline();
   $effect(() => {
-    const s = step;
-    phase = 0;
-    const timers: ReturnType<typeof setTimeout>[] = [];
-    if (steps[s].scene === 'worth') {
-      const cycle: [number, number][] = [[1, 3200], [0, 3200]];
-      let i = 0;
-      nextLap(cycle.reduce((a, [, w]) => a + w, 0));
-      const tick = () => { const [ph, wait] = cycle[i]; timers.push(setTimeout(() => { phase = ph; i = (i + 1) % cycle.length; if (i === 0) nextLap(lapMs); tick(); }, wait)); };
-      tick();
-    }
-    return () => timers.forEach(clearTimeout);
+    const worth = cur.scene === 'worth';
+    untrack(() => worth ? tl.load(3200, [{ at: 3200, label: 'fused: the piece is gone, its outline left dashed' }]) : tl.clear());
+    return () => tl.stop();
   });
+  const phase = $derived(tl.passed);
 
   // the layer's kernels, as chapter 12 listed them, with what Inductor does to each
   const layerK = [
@@ -580,11 +571,10 @@
         </g>
       {/if}
 
-      {#if cur.scene === 'worth'}<LoopProgress ms={lapMs} {lap} />{/if}
     </svg>
   </div>
 
-  <StepControls {step} total={steps.length} caption={cur.caption} {prev} {next} onchange={(s) => (step = s)} />
+  <StepControls {step} total={steps.length} caption={cur.caption} {prev} {next} timeline={tl} onchange={(s) => (step = s)} />
 </figure>
 
 <style>

@@ -2,7 +2,7 @@
   import { untrack } from 'svelte';
   import { fade, fly } from 'svelte/transition';
   import StepControls from '../StepControls.svelte';
-  import LoopProgress from '../LoopProgress.svelte';
+  import { Timeline } from '../timeline.svelte';
   import katex from 'katex';
   import type { NavLink } from '../../chapters';
   import { HEADS, KV_HEADS, HEAD_DIM as HD, LAYERS, BYTES, W_GB, BW, TFLOPS, SMS } from '../../numbers';
@@ -91,29 +91,29 @@
   const cur = $derived(steps[step]);
   const W = 720, H = 400;
 
-  // within-step phases, both looping: the online-softmax chunk walk, and the split-KV race
+  // the two steps that move: the online-softmax chunk walk (phase k = chunk k, CHUNKS + 1 = finished),
+  // and the split-KV race (both sides start at RACE0 and fill as t passes; phase 2 = the split side merged)
   const SLOW_MS = 6400, FAST_MS = SLOW_MS / SPLITS;         // one block walking all the keys, against 16 walking a 16th each
-  let lap = $state(0), lapMs = $state(0);           // the looping step's laps, for LoopProgress
-  const nextLap = (ms: number) => untrack(() => { lapMs = ms; lap++; });   // untracked, so starting a lap does not re-run the effect
-  let phase = $state(0);
+  const RACE0 = 600;
+  const tl = new Timeline();
   $effect(() => {
-    const s = step;
-    phase = 0;
-    const timers: ReturnType<typeof setTimeout>[] = [];
-    const scene = steps[s].scene;
-    if (scene === 'flash' || scene === 'split') {
-      // flash: chunk 1, 2, 3, 4, then the finished state, then back to the start
-      // split: start both, the split side finishes and merges, the unsplit side finishes, rest, reset
-      const cycle: [number, number][] = scene === 'flash'
-        ? [[1, 1400], [2, 1400], [3, 1400], [4, 1400], [5, 1400], [0, 2600]]
-        : [[1, 600], [2, FAST_MS + 300], [3, SLOW_MS - FAST_MS], [0, 2600]];
-      let i = 0;
-      nextLap(cycle.reduce((a, [, w]) => a + w, 0));
-      const tick = () => { const [ph, wait] = cycle[i]; timers.push(setTimeout(() => { phase = ph; i = (i + 1) % cycle.length; if (i === 0) nextLap(lapMs); tick(); }, wait)); };
-      tick();
-    }
-    return () => timers.forEach(clearTimeout);
+    const scene = cur.scene;
+    untrack(() => {
+      if (scene === 'flash') tl.load(1400 * (CHUNKS + 1), [
+        ...Array.from({ length: CHUNKS }, (_, k) => ({ at: 1400 * (k + 1), label: `chunk ${k + 1}: scores in registers, folded into m, ℓ, out, dropped` })),
+        { at: 1400 * (CHUNKS + 1), label: `all ${CHUNKS} chunks folded in · out written once` },
+      ]);
+      else if (scene === 'split') tl.load(RACE0 + SLOW_MS + 300, [
+        { at: RACE0, label: 'both sides start reading' },
+        { at: RACE0 + FAST_MS + 300, label: `with the split: ${SPLITS} pieces per head done, merged` },
+        { at: RACE0 + SLOW_MS + 300, label: 'without the split: one block per head finally done' },
+      ]);
+      else tl.clear();
+    });
+    return () => tl.stop();
   });
+  const phase = $derived(tl.passed);
+  const frac = (t: number, ms: number) => Math.max(0, Math.min(1, (t - RACE0) / ms));
 
   const RED = 'var(--eos)', GREEN = '#16a34a';
 </script>
@@ -550,7 +550,6 @@
         {@const ROWH = 12}
         {@const BY = 124}
         {@const GRIDY = 242}
-        {@const going = phase >= 1}
         {@const BUSY = 'var(--fg)'}
         {@const IDLE = '#e8e5dd'}
         {@const ms = (t: number) => (t < 0.1 ? t.toFixed(3) + ' ms' : fmtMs(t))}
@@ -574,14 +573,14 @@
                   <rect x={x0 + s * SEG} y={y} width={SEG - 1} height={ROWH - 3} fill={IDLE} />
                   <rect x={x0 + s * SEG} y={y} width={SEG - 1} height={ROWH - 3} fill={RED} opacity="0.85"
                     style:transform-box="fill-box" style:transform-origin="left center"
-                    style:transform="scaleX({going ? 1 : 0})" style:transition={going ? `transform ${FAST_MS}ms linear` : 'none'} />
+                    style:transform="scaleX({frac(tl.t, FAST_MS)})" />
                 {/each}
                 <rect x={x0 + BARW + 4} y={y} width="6" height={ROWH - 3} rx="1.5" fill={GREEN} opacity={phase >= 2 ? 0.95 : 0.15} />
               {:else}
                 <rect x={x0} y={y} width={BARW - 1} height={ROWH - 3} fill={IDLE} />
                 <rect x={x0} y={y} width={BARW - 1} height={ROWH - 3} fill={RED} opacity="0.85"
                   style:transform-box="fill-box" style:transform-origin="left center"
-                  style:transform="scaleX({going ? 1 : 0})" style:transition={going ? `transform ${SLOW_MS}ms linear` : 'none'} />
+                  style:transform="scaleX({frac(tl.t, SLOW_MS)})" />
               {/if}
             {/each}
             <text x={x0} y={BY + KV_HEADS * ROWH + 12} class="tag">{p.split ? `each piece: one block, ${CTX_DEC / SPLITS} keys · green: the merge` : `each bar: one K/V head, ${CTX_DEC.toLocaleString()} × ${HD} × k, v × 2 B = ${kvHeadLayerMB.toFixed(1)} MB`}</text>
@@ -886,11 +885,10 @@
         </g>
       {/if}
 
-      {#if cur.scene === 'flash' || cur.scene === 'split'}<LoopProgress ms={lapMs} {lap} />{/if}
     </svg>
   </div>
 
-  <StepControls {step} total={steps.length} caption={cur.caption} {prev} {next} onchange={(s) => (step = s)} />
+  <StepControls {step} total={steps.length} caption={cur.caption} {prev} {next} timeline={tl} onchange={(s) => (step = s)} />
 </figure>
 
 <style>

@@ -2,7 +2,7 @@
   import { untrack } from 'svelte';
   import { fade } from 'svelte/transition';
   import StepControls from '../StepControls.svelte';
-  import LoopProgress from '../LoopProgress.svelte';
+  import { Timeline } from '../timeline.svelte';
   import type { NavLink } from '../../chapters';
   import { W_GB, BW, GFLOP_PER_TOKEN, TFLOPS, LAYERS, D_MODEL, D_FF, BYTES } from '../../numbers';
   let { prev, next }: { prev?: NavLink; next?: NavLink } = $props();
@@ -47,19 +47,19 @@
     if (q >= 1 && q <= steps.length) step = q - 1;
   });
   const cur = $derived(steps[step]);
-  // step 3's animation, played once: the draft's 4 guesses one by one, the verify pass, the target's picks, what is kept
-  let lap = $state(0), lapMs = $state(0);           // the looping step's laps, for LoopProgress
-  const nextLap = (ms: number) => untrack(() => { lapMs = ms; lap++; });   // untracked, so starting a lap does not re-run the effect
-  let sp = $state(7);
+  // step 3's animation: the draft's 4 guesses one by one, the verify pass, the target's picks, what is kept (sp = marks reached)
+  const tl = new Timeline();
   $effect(() => {
-    if (cur.scene !== 'after') return;
-    const timers: ReturnType<typeof setTimeout>[] = [];
-    const AT = [800, 1900, 3000, 4100, 5400, 7200, 8800];
-    sp = 0;
-    AT.forEach((t, i) => timers.push(setTimeout(() => (sp = i + 1), t)));
-    nextLap(AT[AT.length - 1]);
-    return () => timers.forEach(clearTimeout);
+    const after = cur.scene === 'after';
+    untrack(() => after ? tl.load(8800, [
+      ...[800, 1900, 3000, 4100].map((at, k) => ({ at, label: `draft pass ${k + 1}: guess ${k + 1}` })),
+      { at: 5400, label: 'the target checks all 4 guesses in one pass over 5 positions' },
+      { at: 7200, label: "the target's own pick at each position" },
+      { at: 8800, label: 'kept: the guesses up to the first miss, plus the target\'s pick there' },
+    ]) : tl.clear());
+    return () => tl.stop();
   });
+  const sp = $derived(cur.scene === 'after' ? tl.passed : 7);
   const W = 720, H = 400;
   const RED = 'var(--eos)', GREEN = '#16a34a', DRAFT_C = 'var(--gen)', TARGET_C = 'var(--accent)';
 
@@ -259,7 +259,6 @@
             </g>
           {/if}
           <text x={W / 2} y={H - 10} text-anchor="middle" class="footnote">the draft is drawn at a nominal length (its cost is steps 5–7) · with sampling, an acceptance test keeps the target's distribution</text>
-          <LoopProgress ms={lapMs} {lap} label="plays once" />
         </g>
       {/if}
 
@@ -569,6 +568,6 @@
     </svg>
   </div>
 
-  <StepControls {step} total={steps.length} caption={cur.caption} {prev} {next} onchange={(s) => (step = s)} />
+  <StepControls {step} total={steps.length} caption={cur.caption} {prev} {next} timeline={tl} onchange={(s) => (step = s)} />
 </figure>
 

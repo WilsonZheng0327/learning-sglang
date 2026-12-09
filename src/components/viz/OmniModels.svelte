@@ -2,7 +2,7 @@
   import { untrack } from 'svelte';
   import { fade } from 'svelte/transition';
   import StepControls from '../StepControls.svelte';
-  import LoopProgress from '../LoopProgress.svelte';
+  import { Timeline } from '../timeline.svelte';
   import type { NavLink } from '../../chapters';
   import { SPEECH_IN_HZ, SPEECH_OUT_HZ, VISION_PATCH, VISION_MERGE, AUDIO_FRAMES_PER_SEC, AUDIO_POS_PER_100, CODES_PER_FRAME, CODE_VALUES, SAMPLES_PER_FRAME } from '../../numbers';
   let { prev, next }: { prev?: NavLink; next?: NavLink } = $props();
@@ -36,49 +36,51 @@
     if (q >= 1 && q <= steps.length) step = q - 1;
   });
   const cur = $derived(steps[step]);
-  // step 3's loop: frame by frame, code 0 from the talker, then codes 1–15 from the code predictor;
-  // after the 10th frame code2wav turns the chunk into sound
-  let lap = $state(0), lapMs = $state(0);           // the looping step's laps, for LoopProgress
-  const nextLap = (ms: number) => untrack(() => { lapMs = ms; lap++; });   // untracked, so starting a lap does not re-run the effect
-  let written = $state(0);                        // codes written so far, frame by frame
-  let writer = $state<'' | 'talker' | 'predictor'>('');
-  let c2w = $state(0);                            // 0 waiting, 1 running, 2 sound out
-  $effect(() => {
-    if (cur.scene !== 'speech') return;
-    const timers: ReturnType<typeof setTimeout>[] = [];
-    const run = () => {
-      written = 0; writer = ''; c2w = 0;
-      let t = 0;
-      const at = (dt: number, f: () => void) => { t += dt; timers.push(setTimeout(f, t)); };
-      at(900, () => (writer = 'talker'));
-      for (let f = 0; f < CHUNK; f++) {
-        const [t0, tc] = f === 0 ? [900, 140] : [160, 22];
-        at(t0, () => { written++; writer = 'predictor'; });
-        for (let c = 1; c < CODES_PER_FRAME; c++) at(tc, () => { written++; if (c === CODES_PER_FRAME - 1) writer = f < CHUNK - 1 ? 'talker' : ''; });
-      }
-      at(300, () => (c2w = 1));
-      at(1200, () => (c2w = 2));
-      at(3000, run);
-      nextLap(t);
-    };
-    run();
-    return () => timers.forEach(clearTimeout);
-  });
-  // step 5's loop: the two requests' iterations appear one at a time, then hold and start again
+  // step 3: frame by frame, code 0 from the talker, then codes 1–15 from the code predictor; after the 10th frame
+  // code2wav turns the chunk into sound. SPEECH lists every change and when it happens; the scrubber's marks are the frames.
+  type SpeechState = { at: number; written: number; writer: '' | 'talker' | 'predictor'; c2w: number };
+  const SPEECH: SpeechState[] = (() => {
+    const out: SpeechState[] = [];
+    let t = 0, written = 0, writer: SpeechState['writer'] = '', c2w = 0;
+    const at = (dt: number, f: () => void) => { t += dt; f(); out.push({ at: t, written, writer, c2w }); };
+    at(900, () => (writer = 'talker'));
+    for (let f = 0; f < CHUNK; f++) {
+      const [t0, tc] = f === 0 ? [900, 140] : [160, 22];
+      at(t0, () => { written++; writer = 'predictor'; });
+      for (let c = 1; c < CODES_PER_FRAME; c++) at(tc, () => { written++; if (c === CODES_PER_FRAME - 1) writer = f < CHUNK - 1 ? 'talker' : ''; });
+    }
+    at(300, () => (c2w = 1));
+    at(1200, () => (c2w = 2));
+    return out;
+  })();
+  const SPEECH_MARKS = [
+    ...Array.from({ length: CHUNK }, (_, f) => ({ at: SPEECH.find((e) => e.written === f * CODES_PER_FRAME + 1)!.at, label: `frame ${f + 1}: code 0 from the talker, then codes 1–${CODES_PER_FRAME - 1} from the code predictor` })),
+    { at: SPEECH.find((e) => e.c2w === 1)!.at, label: `${CHUNK} frames written: code2wav runs` },
+    { at: SPEECH.find((e) => e.c2w === 2)!.at, label: `${CHUNK * 80} ms of sound out` },
+  ];
+  // step 5: the engine's and the talker's iterations appear one at a time
   const ITERS = 16;
-  let iter = $state(ITERS - 1);
+  const ENGINE = [null, 'P', '2', '3', null, null, null, '4', '5', '6', null, null, '7', '8', '9', '10'];
+  const writes = (k: number) => (k === 1 ? 1 : ENGINE.indexOf(String(k)));
+  const talker = (() => { const out = [{ c: 2, label: 'P' }]; let c = 2; for (let k = 1; ; k++) { const w = writes(k); if (w < 0) break; c = Math.max(c + 1, w + 1); if (c >= ITERS) break; out.push({ c, label: String(k) }); } return out; })();
+  const waits = Array.from({ length: ITERS }, (_, c) => c).filter((c) => c > 2 && !talker.some((t) => t.c === c));
+  const WAIT_MARKS = Array.from({ length: ITERS }, (_, c) => ({ at: 700 + c * 450, label: c === 0 ? 'the prompt' : `iteration ${c}: engine ${ENGINE[c] ? `writes ${ENGINE[c] === 'P' ? 'its prefill' : `token ${ENGINE[c]}`}` : 'busy with other requests'} · talker ${talker.some((t) => t.c === c) ? 'takes a step' : waits.includes(c) ? 'waits' : 'idle'}` }));
+
+  const tl = new Timeline();
   $effect(() => {
-    if (cur.scene !== 'waits') return;
-    const timers: ReturnType<typeof setTimeout>[] = [];
-    const run = () => {
-      iter = -1;
-      for (let i = 0; i < ITERS; i++) timers.push(setTimeout(() => (iter = i), 700 + i * 450));
-      timers.push(setTimeout(run, 700 + ITERS * 450 + 2600));
-      nextLap(700 + ITERS * 450 + 2600);
-    };
-    run();
-    return () => timers.forEach(clearTimeout);
+    const scene = cur.scene;
+    untrack(() => {
+      if (scene === 'speech') tl.load(SPEECH[SPEECH.length - 1].at, SPEECH_MARKS);
+      else if (scene === 'waits') tl.load(WAIT_MARKS[ITERS - 1].at, WAIT_MARKS);
+      else tl.clear();
+    });
+    return () => tl.stop();
   });
+  const now = $derived(SPEECH.findLast((e) => e.at <= tl.t) ?? { at: 0, written: 0, writer: '' as const, c2w: 0 });
+  const written = $derived(cur.scene === 'speech' ? now.written : 0);
+  const writer = $derived(now.writer);
+  const c2w = $derived(now.c2w);
+  const iter = $derived(cur.scene === 'waits' ? tl.passed - 1 : ITERS - 1);
   const W = 720, H = 400;
   const RED = 'var(--eos)';
 
@@ -459,10 +461,6 @@
         {@const mid = (c: number) => cx(c) + (CW - 4) / 2}
         {@const EY = 96}
         {@const TY = 180}
-        {@const ENGINE = [null, 'P', '2', '3', null, null, null, '4', '5', '6', null, null, '7', '8', '9', '10']}
-        {@const writes = (k: number) => (k === 1 ? 1 : ENGINE.indexOf(String(k)))}
-        {@const talker = (() => { const out = [{ c: 2, label: 'P' }]; let c = 2; for (let k = 1; ; k++) { const w = writes(k); if (w < 0) break; c = Math.max(c + 1, w + 1); if (c >= ITERS) break; out.push({ c, label: String(k) }); } return out; })()}
-        {@const waits = Array.from({ length: ITERS }, (_, c) => c).filter((c) => c > 2 && !talker.some((t) => t.c === c))}
         <g transition:fade={{ duration: 250 }}>
           <text x="16" y="42" class="rowlabel">can the talker take its next step? · only once the engine has written its token</text>
 
@@ -526,9 +524,8 @@
         </g>
       {/if}
       <!-- 6: where the talker runs · alone it barely uses a GPU; shared, it and the engine can want the GPU at the same moment -->
-      {#if cur.scene === 'speech' || cur.scene === 'waits'}<LoopProgress ms={lapMs} {lap} />{/if}
     </svg>
   </div>
 
-  <StepControls {step} total={steps.length} caption={cur.caption} {prev} {next} onchange={(s) => (step = s)} />
+  <StepControls {step} total={steps.length} caption={cur.caption} {prev} {next} timeline={tl} onchange={(s) => (step = s)} />
 </figure>

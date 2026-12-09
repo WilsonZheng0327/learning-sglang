@@ -2,7 +2,7 @@
   import { untrack } from 'svelte';
   import { fade } from 'svelte/transition';
   import StepControls from '../StepControls.svelte';
-  import LoopProgress from '../LoopProgress.svelte';
+  import { Timeline } from '../timeline.svelte';
   import { chapterNumber as chNum, type NavLink } from '../../chapters';
   import { HBM_GB, BYTES, HEAD_DIM, OMNI_PARAMS_B as P, OMNI_LAYERS, OMNI_KV_HEADS, OMNI_KB_PER_TOKEN as KV_KB, SAMPLES_PER_FRAME, SPEECH_OUT_HZ } from '../../numbers';
   let { prev, next }: { prev?: NavLink; next?: NavLink } = $props();
@@ -67,24 +67,17 @@
   });
   const cur = $derived(steps[step]);
 
-  // step 4's loop: the thinker's turns, and two talker steps that wait for one to end
-  const PH = 7, PH_MS = 1100, REST = 2800;
-  let lap = $state(0), lapMs = $state(0);           // the looping step's laps, for LoopProgress
-  const nextLap = (ms: number) => untrack(() => { lapMs = ms; lap++; });   // untracked, so starting a lap does not re-run the effect
-  let ph = $state(0);
+  // step 4: the thinker's turns, and two talker steps that wait for one to end, one mark each
+  const PH = 7, PH_MS = 1100;
+  const PH_LABELS = ["the thinker's turn on GPU 0", 'the talker is ready for its next step, and waits', "the thinker's turn ends: the talker runs its step",
+    "the thinker's next turn", 'the talker is ready again, and waits', 'the turn ends: the talker runs', "the thinker's turn again"];
+  const tl = new Timeline();
   $effect(() => {
-    if (cur.scene !== 'time') return;
-    const timers: ReturnType<typeof setTimeout>[] = [];
-    const run = () => {
-      ph = 0;
-      for (let i = 1; i <= PH; i++) timers.push(setTimeout(() => (ph = i), 600 + (i - 1) * PH_MS));
-      const ms = 600 + (PH - 1) * PH_MS + REST;
-      timers.push(setTimeout(run, ms));
-      nextLap(ms);
-    };
-    run();
-    return () => timers.forEach(clearTimeout);
+    const time = cur.scene === 'time';
+    untrack(() => time ? tl.load(600 + (PH - 1) * PH_MS, PH_LABELS.map((label, i) => ({ at: 600 + i * PH_MS, label }))) : tl.clear());
+    return () => tl.stop();
   });
+  const ph = $derived(cur.scene === 'time' ? tl.passed : 0);
 
   const W = 720, H = 400;
   const RED = 'var(--eos)';
@@ -417,9 +410,8 @@
           <text x={W / 2} y={H - 10} text-anchor="middle" class="footnote">what happens when a chunk is late, and how SGLang-Omni streams sound against this line: chapter {CH_AUDIO}</text>
         </g>
       {/if}
-      {#if cur.scene === 'time'}<LoopProgress ms={lapMs} {lap} />{/if}
     </svg>
   </div>
 
-  <StepControls {step} total={steps.length} caption={cur.caption} {prev} {next} onchange={(s) => (step = s)} />
+  <StepControls {step} total={steps.length} caption={cur.caption} {prev} {next} timeline={tl} onchange={(s) => (step = s)} />
 </figure>

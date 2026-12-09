@@ -2,7 +2,7 @@
   import { untrack } from 'svelte';
   import { fade } from 'svelte/transition';
   import StepControls from '../StepControls.svelte';
-  import LoopProgress from '../LoopProgress.svelte';
+  import { Timeline } from '../timeline.svelte';
   import { chapterNumber as chNum, type NavLink } from '../../chapters';
   import { SPEECH_OUT_HZ, CODES_PER_FRAME, SAMPLES_PER_FRAME } from '../../numbers';
   let { prev, next }: { prev?: NavLink; next?: NavLink } = $props();
@@ -37,46 +37,37 @@
     if (q >= 1 && q <= steps.length) step = q - 1;
   });
   const cur = $derived(steps[step]);
-  // step 2's loop: one request walks through a stage and into the next; each scheduler holds it while it works on it
+  // step 2: one request walks through a stage and into the next; each scheduler holds it while it works on it
   const HOPS = 10;
   const WORK = [3, 8];                               // the hops spent inside a scheduler
   const GLIDE = 850;                                 // ms the request takes to move between spots (the CSS transition below)
-  let lap = $state(0), lapMs = $state(0);           // the looping step's laps, for LoopProgress
-  const nextLap = (ms: number) => untrack(() => { lapMs = ms; lap++; });   // untracked, so starting a lap does not re-run the effect
-  let hop = $state(0);
-  let working = $state(false);                       // on only once the request has arrived inside a scheduler
+  // step 2: the request's hops, each a mark; inside a scheduler it starts working once it has glided there
+  const HOP_LABELS = ['', "the stage's runtime receives the request into its inbox", 'it waits in the inbox', 'the scheduler takes it and runs the work',
+    'the result goes into the outbox', 'the runtime sends it on', "the next stage's runtime receives it", 'it waits in that inbox',
+    "that stage's scheduler runs the work", 'done in both stages'];
+  const HOP_AT = (() => { const out = [0]; let t = 600; for (let i = 1; i < HOPS; i++) { t += WORK.includes(i - 1) ? 3000 : 1150; out.push(t); } return out; })();
+  // step 10: step 9's rows, the new row slides in, the batch is held twice, C's token arrives, the batch runs
+  const TALKER_MARKS = [
+    { at: 1000, label: "the talker's row slides in" },
+    { at: 2800, label: "checking that every request's next token is here" },
+    { at: 4800, label: "C's token is not here, so nothing runs" },
+    { at: 7000, label: 'the loop goes back to the top: still not here, held again' },
+    { at: 9200, label: "C's token arrives from the thinker, through the inbox" },
+    { at: 10600, label: 'all three are here, so one forward step runs for A, B and C' },
+  ];
+  const tl = new Timeline();
   $effect(() => {
-    if (cur.scene !== 'stage') return;
-    const timers: ReturnType<typeof setTimeout>[] = [];
-    const run = () => {
-      hop = 0; working = false;
-      let t = 600;
-      for (let i = 1; i < HOPS; i++) {
-        t += WORK.includes(i - 1) ? 3000 : 1150;
-        const h = i;
-        timers.push(setTimeout(() => { hop = h; working = false; }, t));
-        if (WORK.includes(h)) timers.push(setTimeout(() => (working = true), t + GLIDE));
-      }
-      timers.push(setTimeout(run, t + 2400));
-      nextLap(t + 2400);
-    };
-    run();
-    return () => timers.forEach(clearTimeout);
+    const scene = cur.scene;
+    untrack(() => {
+      if (scene === 'stage') tl.load(HOP_AT[HOPS - 1] + GLIDE, HOP_AT.slice(1).map((at, i) => ({ at, label: HOP_LABELS[i + 1] })));
+      else if (scene === 'talker') tl.load(10600, TALKER_MARKS);
+      else tl.clear();
+    });
+    return () => tl.stop();
   });
-  // step 10's loop: step 9's rows, the new row slides in, the batch is held twice, C's token arrives, the batch runs
-  let tp = $state(0);
-  $effect(() => {
-    if (cur.scene !== 'talker') return;
-    const timers: ReturnType<typeof setTimeout>[] = [];
-    const run = () => {
-      tp = 0;
-      [1000, 2800, 4800, 7000, 9200, 10600].forEach((t, i) => timers.push(setTimeout(() => (tp = i + 1), t)));
-      timers.push(setTimeout(run, 14600));
-      nextLap(14600);
-    };
-    run();
-    return () => timers.forEach(clearTimeout);
-  });
+  const hop = $derived(cur.scene === 'stage' ? tl.passed : 0);
+  const working = $derived(WORK.includes(hop) && tl.t >= HOP_AT[hop] + GLIDE);
+  const tp = $derived(cur.scene === 'talker' ? tl.passed : 0);
   const W = 720, H = 400;
   const RED = 'var(--eos)';
 
@@ -797,11 +788,10 @@
           <text x={W / 2} y={H - 10} text-anchor="middle" class="footnote">SGLang-Omni's StreamingDetokenizeScheduler and Code2WavScheduler · code2wav rereads earlier frames so the seams are smooth</text>
         </g>
       {/if}
-      {#if cur.scene === 'stage' || cur.scene === 'talker'}<LoopProgress ms={lapMs} {lap} />{/if}
     </svg>
   </div>
 
-  <StepControls {step} total={steps.length} caption={cur.caption} {prev} {next} onchange={(s) => (step = s)} />
+  <StepControls {step} total={steps.length} caption={cur.caption} {prev} {next} timeline={tl} onchange={(s) => (step = s)} />
 </figure>
 
 <style>

@@ -2,7 +2,7 @@
   import { untrack } from 'svelte';
   import { fade } from 'svelte/transition';
   import StepControls from '../StepControls.svelte';
-  import LoopProgress from '../LoopProgress.svelte';
+  import { Timeline } from '../timeline.svelte';
   import { chapterNumber as chNum, type NavLink } from '../../chapters';
   import { BYTES, OMNI_HIDDEN, VISION_PATCH, VISION_MERGE, AUDIO_FRAMES_PER_SEC, AUDIO_POS_PER_100, CODES_PER_FRAME, SPEECH_OUT_HZ, SAMPLES_PER_FRAME } from '../../numbers';
   let { prev, next }: { prev?: NavLink; next?: NavLink } = $props();
@@ -40,23 +40,28 @@
   });
   const cur = $derived(steps[step]);
 
-  // step 2's loop: the vector's walk from the thinker's scheduler to the talker's inbox
+  // step 2: the vector's walk from the thinker's scheduler to the talker's inbox
   const HOPS = 11;
-  let lap = $state(0), lapMs = $state(0);           // the looping step's laps, for LoopProgress
-  const nextLap = (ms: number) => untrack(() => { lapMs = ms; lap++; });   // untracked, so starting a lap does not re-run the effect
-  let hp = $state(0);
+  const HANDOFF_NOTES = [
+    "the thinker's scheduler has the token's vector ready",
+    '1 · the scheduler puts it in the outbox',
+    '2 · the runtime takes it and looks up the next stage, talker_ar',
+    '3 · the runtime writes the vector where talker_ar can read it',
+    '4 · it sends a small notice over ZMQ saying where the vector is',
+    '4 · it sends a small notice over ZMQ saying where the vector is',
+    "5 · talker_ar's runtime wakes on the notice and reads the vector",
+    '6 · it sends an ack back, so the thinker can reuse that space',
+    '6 · it sends an ack back, so the thinker can reuse that space',
+    "7 · it puts the vector in talker_ar's inbox",
+    "7 · it puts the vector in talker_ar's inbox",
+  ];
+  const tl = new Timeline();
   $effect(() => {
-    if (cur.scene !== 'handoff') return;
-    const timers: ReturnType<typeof setTimeout>[] = [];
-    const run = () => {
-      hp = 0;
-      for (let i = 1; i < HOPS; i++) timers.push(setTimeout(() => (hp = i), 1500 + i * 2600));
-      timers.push(setTimeout(run, 1500 + HOPS * 2600 + 3000));
-      nextLap(1500 + HOPS * 2600 + 3000);
-    };
-    run();
-    return () => timers.forEach(clearTimeout);
+    const handoff = cur.scene === 'handoff';
+    untrack(() => handoff ? tl.load(1500 + (HOPS - 1) * 2600, Array.from({ length: HOPS - 1 }, (_, i) => ({ at: 1500 + (i + 1) * 2600, label: HANDOFF_NOTES[i + 1] }))) : tl.clear());
+    return () => tl.stop();
   });
+  const hp = $derived(cur.scene === 'handoff' ? tl.passed : 0);
 
   const W = 720, H = 400;
   const RED = 'var(--eos)';
@@ -159,19 +164,6 @@
           rrt: [RX + 110, 146], rin: [RX + 110, 186],
         }}
         {@const dataAt = hp <= 0 ? pos.sched : hp === 1 ? pos.out : hp === 2 ? pos.rt : hp <= 5 ? pos.buf : hp <= 8 ? pos.rrt : pos.rin}
-        {@const notes = [
-          "the thinker's scheduler has the token's vector ready",
-          '1 · the scheduler puts it in the outbox',
-          '2 · the runtime takes it and looks up the next stage, talker_ar',
-          '3 · the runtime writes the vector where talker_ar can read it',
-          '4 · it sends a small notice over ZMQ saying where the vector is',
-          '4 · it sends a small notice over ZMQ saying where the vector is',
-          "5 · talker_ar's runtime wakes on the notice and reads the vector",
-          '6 · it sends an ack back, so the thinker can reuse that space',
-          '6 · it sends an ack back, so the thinker can reuse that space',
-          "7 · it puts the vector in talker_ar's inbox",
-          "7 · it puts the vector in talker_ar's inbox",
-        ]}
         <g transition:fade={{ duration: 250 }}>
           <text x="16" y="42" class="rowlabel">one hand-off, edge 7 · thinker to talker_ar, one token's vector</text>
 
@@ -222,7 +214,7 @@
             <text x="0" y="4" text-anchor="middle" class="tag onbox">vector</text>
           </g>
 
-          <text x="16" y="342" class="legend"><tspan class="strong">{notes[hp]}</tspan></text>
+          <text x="16" y="342" class="legend"><tspan class="strong">{HANDOFF_NOTES[hp]}</tspan></text>
           <text x={W / 2} y={H - 10} text-anchor="middle" class="footnote">SGLang-Omni's names: DataReadyMessage, DataAckMessage · how the data plane works depends on the edge (step 4)</text>
         </g>
       {/if}
@@ -564,9 +556,8 @@
           <text x={W / 2} y={H - 10} text-anchor="middle" class="footnote">who decides the layout, and how one GPU's memory is split between its stages: chapter {CH_GPUS}</text>
         </g>
       {/if}
-      {#if cur.scene === 'handoff'}<LoopProgress ms={lapMs} {lap} />{/if}
     </svg>
   </div>
 
-  <StepControls {step} total={steps.length} caption={cur.caption} {prev} {next} onchange={(s) => (step = s)} />
+  <StepControls {step} total={steps.length} caption={cur.caption} {prev} {next} timeline={tl} onchange={(s) => (step = s)} />
 </figure>

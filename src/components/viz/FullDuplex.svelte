@@ -2,7 +2,7 @@
   import { untrack } from 'svelte';
   import { fade } from 'svelte/transition';
   import StepControls from '../StepControls.svelte';
-  import LoopProgress from '../LoopProgress.svelte';
+  import { Timeline, type Mark } from '../timeline.svelte';
   import { chapterNumber as chNum, type NavLink } from '../../chapters';
   import { HBM_GB, BYTES, OMNI_PARAMS_B as P, OMNI_KB_PER_TOKEN as KV_KB, AUDIO_FRAMES_PER_SEC, AUDIO_POS_PER_100, VAD_SILENCE_MS as VAD_MS } from '../../numbers';
   let { prev, next }: { prev?: NavLink; next?: NavLink } = $props();
@@ -65,9 +65,9 @@
 
   // step 4: a session's life, in ms: open (upstream first), three appends, close (downstream first).
   // Each `now:` line holds HOLD; within an append the unit hops a stage every HOP.
-  const HOLD = 5000, OPEN_AT = 2500, STAGGER = 600, HOP = 500;
+  const HOLD = 3000, OPEN_AT = 2500, STAGGER = 600, HOP = 500;
   const APPEND_AT = OPEN_AT + HOLD, CLOSE_AT = APPEND_AT + 3 * HOLD;
-  const SESSION_SPAN = CLOSE_AT + HOLD + 2500;                            // 'closed' shows for the last 2.5 s, then the rest
+  const SESSION_SPAN = CLOSE_AT + HOLD + 1000;                            // 'closed' shows for the last second
   const sessionStatus = (t: number) => {
     if (t < OPEN_AT) return 'the client asks to open a session';
     if (t < APPEND_AT) return 'open: each stage creates the session\'s state, upstream first';
@@ -82,7 +82,7 @@
     { op: 'append', s: 'A', does: 'run the unit on it', now: 'append for session A runs unit 3 on A\'s state and adds it' },
     { op: 'close', s: 'B', does: 'free the state', now: 'close for session B frees B\'s state' },
   ];
-  const HOOK_MS = 5000, HOOK_FIRE = 1200;
+  const HOOK_MS = 3000, HOOK_FIRE = 1200;
   const hookDone = (t: number, k: number) => t >= k * HOOK_MS + HOOK_FIRE;
   const sessionsAt = (t: number) => [
     { s: 'A', units: hookDone(t, 1) ? 3 : 2, on: true },
@@ -99,31 +99,35 @@
   const REJECT_S = (() => { const d = PACES[1].d; for (let t = 1; ; t++) { let done = 0; while (startOf(done + 1, d) + d <= t) done++; if (t - done * UNIT_S > MAX_WAITING_S) return t; } })();
 
 
-  // the animated steps play a stretch of time (span, in ms) at a speed, rest, and loop; `once` plays it once and stops
-  const ANIM: Partial<Record<Scene, [number, number, once?: boolean]>> = {
-    duplex: [DUPLEX_S * 1000, 1], units: [UNITS_SHOWN * UNIT_MS + 400, 1], forget: [3 * FORGET_MS, 1], session: [SESSION_SPAN, 1],
-    hooks: [HOOKS.length * HOOK_MS, 1], queue: [QUEUE_S * 1000, 1, true],
+  // the steps that move: a stretch of time (span, in ms) played once, with a mark wherever something happens
+  const sec = (x: number) => Math.round(x * 1000);
+  const ANIM: Partial<Record<Scene, () => { span: number; marks: Mark[] }>> = {
+    duplex: () => ({ span: DUPLEX_S * 1000, marks: [
+      { at: sec(SILENT[0].a), label: 'a pause: the VAD starts counting silence' },
+      { at: sec(SILENT[0].b), label: `turn-based: ${VAD_MS} ms of silence ends the turn, so it answers half the question` },
+      { at: sec(LISTENER[1].a), label: 'the listener goes on, so that reply stops' },
+      { at: sec(LISTENER[1].b), label: 'the question ends' },
+      { at: sec(SPEAK_FROM), label: 'full duplex: the model has heard enough, and answers' },
+      { at: sec(SILENT[1].b), label: 'turn-based: the VAD ends the turn, and the answer starts' },
+      { at: sec(LISTENER[2].a), label: '"mm-hm": the turn-based answer stops; full duplex talks through it' },
+      { at: sec(SILENT[2].b), label: 'turn-based: a reply to "mm-hm"' },
+    ] }),
+    units: () => ({ span: UNITS_SHOWN * UNIT_MS + 400, marks: Array.from({ length: UNITS_SHOWN }, (_, k) => ({ at: k * UNIT_MS, label: `unit ${k + 1} goes through the four stages${SPEAKS[k] ? ', and the model speaks' : ''}` })) }),
+    forget: () => ({ span: 3 * FORGET_MS, marks: [0, 1, 2].flatMap((i) => [
+      { at: i * FORGET_MS, label: `unit ${i + 1} runs as a request` },
+      { at: i * FORGET_MS + RUN_MS, label: `unit ${i + 1} ends, and every stage forgets it` },
+    ]) }),
+    session: () => ({ span: SESSION_SPAN, marks: [OPEN_AT, APPEND_AT, APPEND_AT + HOLD, APPEND_AT + 2 * HOLD, CLOSE_AT, CLOSE_AT + HOLD].map((at) => ({ at, label: sessionStatus(at) })) }),
+    hooks: () => ({ span: HOOKS.length * HOOK_MS, marks: HOOKS.map((h, k) => ({ at: k * HOOK_MS + HOOK_FIRE, label: h.now })) }),
+    queue: () => ({ span: QUEUE_S * 1000, marks: Array.from({ length: QUEUE_S }, (_, k) => ({ at: (k + 1) * UNIT_S * 1000, label: `${(k + 1) * UNIT_S} s: unit ${k + 1} is ready` })) }),
   };
-  const REST = 2500;
-  let t = $state(0);
-  let lap = $state(0), lapMs = $state(0);           // the looping step's laps, for LoopProgress
-  const nextLap = (ms: number) => untrack(() => { lapMs = ms; lap++; });   // untracked, so starting a lap does not re-run the effect
+  const tl = new Timeline();
   $effect(() => {
     const anim = ANIM[cur.scene];
-    if (!anim) return;
-    const [span, slow, once] = anim;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { t = span; return; }
-    const lapLen = span * slow + REST;
-    let raf = 0, t0 = 0;
-    const tick = (now: number) => {
-      if (!t0 || (!once && now - t0 >= lapLen)) { t0 = now; if (!once) nextLap(lapLen); }
-      t = Math.min(span, (now - t0) / slow);
-      if (!once || t < span) raf = requestAnimationFrame(tick);
-    };
-    t = 0;
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    untrack(() => { if (anim) { const { span, marks } = anim(); tl.load(span, marks); } else tl.clear(); });
+    return () => tl.stop();
   });
+  const t = $derived(tl.t);
   const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
   const W = 720, H = 400;
@@ -517,9 +521,8 @@
           <text x={W / 2} y={H - 10} text-anchor="middle" class="footnote">{POS_PER_S} positions a second of audio (Ch. {CH_OMNI} Step 2) · {KV_KB} KB a token (Ch. {CH_GPUS} Step 4) · fewer in practice, as working memory takes part of the rest</text>
         </g>
       {/if}
-      {#if ANIM[cur.scene] && !ANIM[cur.scene]?.[2]}<LoopProgress ms={lapMs} {lap} />{/if}
     </svg>
   </div>
 
-  <StepControls {step} total={steps.length} caption={cur.caption} {prev} {next} onchange={(s) => (step = s)} />
+  <StepControls {step} total={steps.length} caption={cur.caption} {prev} {next} timeline={tl} onchange={(s) => (step = s)} />
 </figure>

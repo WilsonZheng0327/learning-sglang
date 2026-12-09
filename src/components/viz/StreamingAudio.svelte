@@ -2,7 +2,7 @@
   import { untrack } from 'svelte';
   import { fade } from 'svelte/transition';
   import StepControls from '../StepControls.svelte';
-  import LoopProgress from '../LoopProgress.svelte';
+  import { Timeline, type Mark } from '../timeline.svelte';
   import { chapterNumber as chNum, type NavLink } from '../../chapters';
   import { SAMPLES_PER_FRAME, SPEECH_OUT_HZ, CODES_PER_FRAME } from '../../numbers';
   let { prev, next }: { prev?: NavLink; next?: NavLink } = $props();
@@ -78,34 +78,39 @@
   // the inside step: one request of 34 frames through code2wav's streaming scheduler. The first 10 frames arrive
   // one at a time, then tens, then the last 4 with the talker's done signal (times are examples)
   const IN_FRAMES = 34;
-  // after the first ten frames count in, every status line holds for HOLD ms
-  const HOLD = 5000, FIRST10 = 1800 + CHUNK * 300;
+  // after the first ten frames count in, each status line lasts HOLD ms of play
+  const HOLD = 3000, FIRST10 = 1800 + CHUNK * 300;
   const at = (k: number) => FIRST10 + k * HOLD;              // the start of the k-th held phase
   const IN_ARRIVE = [...Array.from({ length: CHUNK }, (_, i) => 1800 + (i + 1) * 300 - 300), ...Array(CHUNK).fill(at(3)), ...Array(CHUNK).fill(at(6)), ...Array(4).fill(at(9))];
   const IN_DONE = at(10), IN_CLEAR = at(13), IN_SPAN = at(14);
   const IN_DECODES = [{ a: at(1), b: at(2), from: 0, to: 10 }, { a: at(4), b: at(5), from: 10, to: 20 }, { a: at(7), b: at(8), from: 20, to: 30 }, { a: at(11), b: at(12), from: 30, to: 34 }];
-  // the animated steps play a stretch of time (span, in ms of the timeline) at half speed, rest, and loop
-  const ANIM: Partial<Record<Scene, [number, number]>> = { gap: [3300, 2], whole: [4000, 2], stream: [4000, 2], inside: [IN_SPAN, 1] };
-  const REST = 2500;
-  let t = $state(0);
-  let lap = $state(0), lapMs = $state(0);           // the looping step's laps, for LoopProgress
-  const nextLap = (ms: number) => untrack(() => { lapMs = ms; lap++; });   // untracked, so starting a lap does not re-run the effect
+  // the animated steps play a stretch of time (span, in ms of the timeline) at 1/slow of real speed, with marks
+  // where something happens; the reader can pause, drag, or jump mark to mark (Scrubber.svelte)
+  const ANIM: Partial<Record<Scene, { span: number; slow: number; marks: () => Mark[] }>> = {
+    gap: { span: 3300, slow: 2, marks: () => {
+      const [ok, late] = CASES.map((c) => c.chunks);
+      return [
+        { at: ok[0].a, label: 'chunk 1 arrives and plays at once' },
+        { at: ok[1].a, label: 'on time: chunk 2 arrives while chunk 1 plays' },
+        { at: ok[0].e, label: 'chunk 1 ends: on time, chunk 2 plays; late, silence' },
+        { at: late[1].a, label: 'late: chunk 2 arrives and the sound resumes' },
+        { at: ok[2].a, label: 'on time: chunk 3 arrives' },
+      ];
+    } },
+    whole: { span: 4000, slow: 2, marks: () => [
+      { at: T0, label: 'the talker starts writing frames' },
+      { at: 4000, label: `4 s in, nothing has played: the first sound comes at ${(WHOLE_FIRST / 1000).toFixed(1)} s` },
+    ] },
+    stream: { span: 4000, slow: 2, marks: () => decodes.map((d, i) => ({ at: d.a, label: `${(i + 1) * CHUNK} frames written: code2wav decodes chunk ${i + 1}` })) },
+    inside: { span: IN_SPAN, slow: 1, marks: () => [IN_ARRIVE[0], FIRST10, ...Array.from({ length: 13 }, (_, k) => at(k + 1))].map((m) => ({ at: m, label: inStatus(m) })) },
+  };
+  const tl = new Timeline();
   $effect(() => {
     const anim = ANIM[cur.scene];
-    if (!anim) return;
-    const [span, SLOW] = anim;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { t = span; return; }
-    const lapLen = span * SLOW + REST;
-    let raf = 0, t0 = 0;
-    const tick = (now: number) => {
-      if (!t0 || now - t0 >= lapLen) { t0 = now; nextLap(lapLen); }
-      t = Math.min(span, (now - t0) / SLOW);
-      raf = requestAnimationFrame(tick);
-    };
-    t = 0;
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    untrack(() => { if (anim) tl.load(anim.span, anim.marks(), { speed: 1 / anim.slow }); else tl.clear(); });
+    return () => tl.stop();
   });
+  const t = $derived(tl.t);
   const inStatus = (t: number) => {
     const rec = IN_ARRIVE.filter((a) => a <= t).length;
     const sent = IN_DECODES.filter((d) => d.b <= t).reduce((m, d) => Math.max(m, d.to), 0);
@@ -394,9 +399,8 @@
         </g>
       {/if}
 
-      {#if ANIM[cur.scene]}<LoopProgress ms={lapMs} {lap} />{/if}
     </svg>
   </div>
 
-  <StepControls {step} total={steps.length} caption={cur.caption} {prev} {next} onchange={(s) => (step = s)} />
+  <StepControls {step} total={steps.length} caption={cur.caption} {prev} {next} timeline={tl} onchange={(s) => (step = s)} />
 </figure>

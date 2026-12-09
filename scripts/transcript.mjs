@@ -130,6 +130,8 @@ const transcribe = async (ch) => {
   for (let n = 1, total = 1; n <= total; n++) {
     await page.goto(`${base}/ch/${ch.slug}/?step=${n}`);
     await sleep(waitMs);
+    await page.press('End');   // a step with a scrubber: read it at the end of its timeline
+    await sleep(400);
     const s = await page.evaluate(EXTRACT);
     if (s.step !== n) throw new Error(`${ch.slug}: opened step ${n}, the counter says ${s.step}`);
     steps.push(s);
