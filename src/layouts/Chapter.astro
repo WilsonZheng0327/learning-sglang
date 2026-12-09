@@ -47,9 +47,18 @@ const image = new URL(`${base}/og.png`, Astro.site);
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content={`${site.name}: ${site.tagline}`} />
     <meta name="twitter:card" content="summary_large_image" />
+    <!-- a move to or from the front page is tagged "home", so global.css can fade one page out before the other comes in -->
+    <script is:inline define:vars={{ home: `${base}/` }}>
+      addEventListener('pagereveal', (e) => {
+        const from = navigation.activation?.from?.url;
+        if (e.viewTransition && from && [from, location.href].some((u) => new URL(u).pathname === home)) e.viewTransition.types.add('home');
+      });
+    </script>
   </head>
   <body>
-    <div class="shell">
+    <div class:list={['shell', { solo: !chapter }]}>
+      {/* the front page is its own table of contents, so only chapters get the sidebar */}
+      {chapter && <>
       <nav class="sidebar">
         <div class="brandrow">
           <a class="brand" href={`${base}/`}>{site.name}</a>
@@ -94,13 +103,14 @@ const image = new URL(`${base}/og.png`, Astro.site);
           addEventListener('pagehide', () => { try { sessionStorage.setItem('sidebar-scroll', String(nav.scrollTop)); } catch {} });
         })();
       </script>
+      </>}
       {chapter ? (
         <main class="stage">
           <header class="stage-head">
             <div>
               <div class="kicker">Chapter {pad(idx + 1)}</div>
               <div class="titles">
-                <h1>{title}</h1>
+                <h1 style={`view-transition-name: t-${slug}`}>{title}</h1>
                 {hook && <p class="hook">{hook}</p>}
               </div>
             </div>

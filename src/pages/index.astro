@@ -36,8 +36,8 @@ const pad = (n: number) => String(n).padStart(2, '0');
         {chapters.map((c, i) => c.part === p.id && (
           <li class:list={[{ soon: !c.ready }]}>
             {c.ready
-              ? <a href={`${base}/ch/${c.slug}/`}><span class="n">{pad(i + 1)}</span><span class="t">{c.title}</span><span class="h">{c.hook}</span></a>
-              : <span class="dim"><span class="n">{pad(i + 1)}</span><span class="t">{c.title}</span><span class="h">{c.hook}</span><em>soon</em></span>}
+              ? <a href={`${base}/ch/${c.slug}/`}><span class="n">{pad(i + 1)}</span><span class="t" style={`view-transition-name: t-${c.slug}`}>{c.title}</span><span class="h">{c.hook}</span></a>
+              : <span class="dim"><span class="n">{pad(i + 1)}</span><span class="t" style={`view-transition-name: t-${c.slug}`}>{c.title}</span><span class="h">{c.hook}</span><em>soon</em></span>}
           </li>
         ))}
       </ol>

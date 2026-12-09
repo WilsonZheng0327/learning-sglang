@@ -29,6 +29,28 @@ a { color: inherit; text-decoration: none; }
 @view-transition { navigation: auto; }
 ::view-transition-group(sidebar), ::view-transition-old(sidebar), ::view-transition-new(sidebar) { animation: none; }
 .sidebar { view-transition-name: sidebar; overflow-anchor: none; }
+/* the front page has no sidebar: it slides in on the way to a chapter and out on the way back
+   (:only-child means the other page has none), the front page's title flies into the sidebar's,
+   and a chapter's card title flies into its heading */
+::view-transition-new(sidebar):only-child { animation: 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both vt-side-in; }
+::view-transition-old(sidebar):only-child { animation: 240ms ease-in both vt-side-out; }
+@keyframes vt-side-in { from { transform: translateX(-100%); } }
+@keyframes vt-side-out { to { transform: translateX(-100%); } }
+@keyframes vt-top-in { from { transform: translateY(-100%); } }
+@keyframes vt-top-out { to { transform: translateY(-100%); } }
+::view-transition-group(brand), ::view-transition-group(*.chtitle) { animation-duration: 380ms; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
+.sidebar .brand, .home .hero h1 { view-transition-name: brand; }
+.home .toc .t, .stage-head h1 { view-transition-class: chtitle; }
+/* the two pages share nothing but the title, so the old one goes before the new one arrives */
+html:active-view-transition-type(home)::view-transition-old(root),
+html:active-view-transition-type(home)::view-transition-old(*.chtitle):only-child { animation: 150ms ease-in both vt-fade-out; }
+html:active-view-transition-type(home)::view-transition-new(root),
+html:active-view-transition-type(home)::view-transition-new(*.chtitle):only-child { animation: 280ms 110ms cubic-bezier(0.2, 0.8, 0.2, 1) both vt-rise-in; }
+@keyframes vt-fade-out { to { opacity: 0; } }
+@keyframes vt-rise-in { from { opacity: 0; transform: translateY(10px); } }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}
 .sidebar { background: var(--panel); border-right: 1px solid var(--line); padding: 1.5rem 1.5rem 1.25rem; position: sticky; top: 0; height: 100vh; overflow: auto; display: flex; flex-direction: column; }
 .sidebar .brandrow, .sidebar .navbody { display: contents; }
 .sidebar .menu { display: none; }
@@ -79,7 +101,8 @@ a { color: inherit; text-decoration: none; }
 .stage .katex-display { margin: 0.6rem 0 0; overflow-x: auto; overflow-y: hidden; }
 
 /* home page */
-.home { max-width: none; padding: 3.5rem 4rem 3rem; }
+.shell.solo { grid-template-columns: minmax(0, 1fr); }
+.home { max-width: 1240px; width: 100%; margin: 0 auto; padding: 3.5rem 4rem 3rem; }
 .home .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 4rem; align-items: start; margin-bottom: 2.75rem; }
 .home .kicker { font-family: var(--mono); font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 0 0 0.75rem; }
 .home h1 { font-size: 2.8rem; line-height: 1.08; margin: 0 0 0.6rem; letter-spacing: -0.025em; font-weight: 700; }
@@ -119,6 +142,9 @@ a { color: inherit; text-decoration: none; }
 
 /* phones and narrow windows: the sidebar folds into a top bar with a Chapters button, the stage flows at its natural height */
 @media (max-width: 900px) {
+  /* the sidebar is a bar across the top here, so it comes down instead */
+  ::view-transition-new(sidebar):only-child { animation-name: vt-top-in; }
+  ::view-transition-old(sidebar):only-child { animation-name: vt-top-out; }
   .shell { grid-template-columns: minmax(0, 1fr); }
   .sidebar { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 0.7rem 1rem; }
   .sidebar .brandrow { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
@@ -145,3 +171,4 @@ a { color: inherit; text-decoration: none; }
   .stage .viz .canvas { padding: 0.35rem; border-radius: 12px; }
   .stage details[open]::details-content { inset: 4vh 0.75rem auto; max-height: 88vh; padding: 0.4rem 1rem 1rem; }
 }
+
