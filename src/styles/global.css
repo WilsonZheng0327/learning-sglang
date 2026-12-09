@@ -119,18 +119,25 @@ html:active-view-transition-type(home)::view-transition-new(*.chtitle):only-chil
 .home .demo { margin: 0; background: white; border: 1px solid var(--line); border-radius: 14px; padding: 0.75rem 0.9rem 0.85rem; }
 .home .demo figcaption { font-size: 0.85rem; line-height: 1.5; color: var(--muted); text-align: center; margin-top: 0.3rem; }
 .home .demo kbd { font: inherit; font-family: var(--mono); font-size: 0.8em; border: 1px solid var(--line); border-radius: 4px; padding: 0 0.3em; background: var(--bg); }
-.home .toc { margin-top: 2rem; }
-.home .toc h2 { font-size: 1.15rem; margin: 0 0 0.2rem; letter-spacing: -0.01em; }
-.home .toc .blurb { margin: 0 0 1rem; color: var(--muted); font-size: 0.9rem; }
-.home .toc ol { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1rem; }
-.home .toc li > a, .home .toc li > .dim { display: block; height: 100%; padding: 1rem 1.1rem 1.05rem; border: 1px solid var(--line); border-radius: 12px; background: white; transition: border-color 150ms, transform 120ms; }
-.home .toc li > a:hover { border-color: var(--accent); transform: translateY(-1px); }
-.home .toc li > .dim { background: transparent; border-style: dashed; position: relative; }
-.home .toc .n { display: block; font-family: var(--mono); font-size: 0.72rem; color: var(--faint); margin-bottom: 0.5rem; }
-.home .toc .t { display: block; font-size: 1.05rem; font-weight: 600; letter-spacing: -0.01em; margin-bottom: 0.25rem; }
-.home .toc .h { display: block; font-size: 0.9rem; color: var(--muted); line-height: 1.4; }
-.home .toc .dim .t { color: var(--muted); font-weight: 550; }
-.home .toc em { position: absolute; top: 1rem; right: 1rem; font-style: normal; font-family: var(--mono); font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--faint); }
+/* the contents: each part's name in a column on the left, its chapters one per line on the right, read in order */
+.home .toc { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 3rem; border-top: 1px solid var(--line); padding: 1.75rem 0 2rem; }
+.home .toc header { position: sticky; top: 1.5rem; align-self: start; }
+.home .toc .pnum { font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); margin: 0 0 0.35rem; }
+.home .toc h2 { font-size: 1.25rem; line-height: 1.25; margin: 0 0 0.45rem; letter-spacing: -0.015em; }
+.home .toc .blurb { margin: 0; color: var(--muted); font-size: 0.88rem; line-height: 1.5; }
+.home .toc ol { list-style: none; padding: 0; margin: 0; }
+.home .toc li > a, .home .toc li > .dim { display: grid; grid-template-columns: 2.25rem 17rem minmax(0, 1fr) auto; align-items: baseline; column-gap: 1rem; padding: 0.7rem 0.85rem; margin: 0 -0.85rem; border-radius: 10px; }
+.home .toc li + li { border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+.home .toc li > a { transition: background 150ms; }
+.home .toc li > a:hover { background: white; }
+.home .toc li > a:hover .n { color: var(--accent); }
+.home .toc .n { font-family: var(--mono); font-size: 0.8rem; color: var(--faint); transition: color 150ms; }
+.home .toc .t { font-size: 1rem; font-weight: 600; letter-spacing: -0.01em; color: var(--fg); }
+.home .toc .h { font-size: 0.9rem; color: var(--muted); }
+.home .toc .dim { padding-top: 0.45rem; padding-bottom: 0.45rem; }
+.home .toc .dim .t { font-weight: 500; color: var(--muted); font-size: 0.92rem; }
+.home .toc .dim .h { color: var(--faint); font-size: 0.85rem; }
+.home .toc em { font-style: normal; font-family: var(--mono); font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--faint); }
 .home .foot { display: flex; justify-content: space-between; gap: 2rem; margin-top: 2.5rem; font-size: 0.8rem; color: var(--faint); }
 .home .foot a { color: var(--muted); }
 
@@ -161,7 +168,11 @@ html:active-view-transition-type(home)::view-transition-new(*.chtitle):only-chil
   .home .hero { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
   .home h1 { font-size: 2.2rem; }
   .home .sub { font-size: 1.1rem; }
-  .home .toc ol { grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); }
+  .home .toc { grid-template-columns: minmax(0, 1fr); gap: 1rem; padding: 1.5rem 0 1rem; }
+  .home .toc header { position: static; }
+  .home .toc li > a, .home .toc li > .dim { grid-template-columns: 2rem minmax(0, 1fr) auto; row-gap: 0.15rem; }
+  .home .toc .h { grid-column: 2 / -1; }
+  .home .toc em { grid-column: 3; grid-row: 1; }
   .home .foot { flex-wrap: wrap; gap: 0.5rem 2rem; }
   .stage { height: auto; min-height: 0; padding: 0.9rem 0.75rem 1.25rem; gap: 0.6rem; }
   .stage-head { flex-direction: column; align-items: stretch; gap: 0.5rem; }

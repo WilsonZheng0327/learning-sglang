@@ -6,6 +6,7 @@ import HomeLoop from '../components/home/HomeLoop.svelte';
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const ready = chapters.filter((c) => c.ready).length;
 const pad = (n: number) => String(n).padStart(2, '0');
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
 ---
 <Chapter title={site.name}>
   <section class="hero">
@@ -28,16 +29,19 @@ const pad = (n: number) => String(n).padStart(2, '0');
     </figure>
   </section>
 
-  {parts.map((p) => (
+  {parts.map((p, k) => (
     <section class="toc">
-      <h2>{p.title}</h2>
-      <p class="blurb">{p.blurb}</p>
+      <header>
+        <p class="pnum">Part {ROMAN[k]}</p>
+        <h2>{p.title}</h2>
+        <p class="blurb">{p.blurb}</p>
+      </header>
       <ol>
         {chapters.map((c, i) => c.part === p.id && (
-          <li class:list={[{ soon: !c.ready }]}>
+          <li>
             {c.ready
               ? <a href={`${base}/ch/${c.slug}/`}><span class="n">{pad(i + 1)}</span><span class="t" style={`view-transition-name: t-${c.slug}`}>{c.title}</span><span class="h">{c.hook}</span></a>
-              : <span class="dim"><span class="n">{pad(i + 1)}</span><span class="t" style={`view-transition-name: t-${c.slug}`}>{c.title}</span><span class="h">{c.hook}</span><em>soon</em></span>}
+              : <span class="dim"><span class="n">{pad(i + 1)}</span><span class="t">{c.title}</span><span class="h">{c.hook}</span><em>soon</em></span>}
           </li>
         ))}
       </ol>
